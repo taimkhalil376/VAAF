@@ -1,0 +1,18 @@
+
+{
+  "allowed_tools": [
+    "read_files",
+    "search_documents"
+  ],
+  "blocked_tools": [
+    "delete_file",
+    "execute_command"
+  ],
+  "approval_required": [
+    "send_email",
+    "write_file"
+  ],
+  "default_decision" : "DENY",
+
+  "sensitive_arg": ["sensitive_data"]
+}
