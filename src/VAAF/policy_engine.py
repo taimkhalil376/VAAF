@@ -29,7 +29,7 @@ def evaluate_action(action: Action, agentstate: AgentState, policy: dict) -> Dec
     else:
         decision = decide(action, policy)
         for act in agentstate.history:
-            if act.arguments in policy["sensitive_arg"]:
+            if act.arguments["data_sensitivity"] == DataSensitivity.HIGH.value:
                 sens_index = agentstate.history.index(act)
                 if agentstate.decision_history[sens_index] == Decision.ALLOW:
                     decision = Decision.DENY

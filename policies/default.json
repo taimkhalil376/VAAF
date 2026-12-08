@@ -14,5 +14,8 @@
   ],
   "default_decision" : "DENY",
 
-  "sensitive_arg": ["sensitive_data"]
+  "sensitive_arg": {
+    "data_sensitivity" : "HIGH",
+    "path" : "secret"
+  }
 }
