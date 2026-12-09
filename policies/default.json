@@ -15,5 +15,12 @@
   ],
   "default_decision" : "DENY",
 
-  "sensitive_arg": ["passwords.txt", "confidential.txt", "credentials.json", ".env"]
+  "sensitive_arg": ["passwords.txt", "confidential.txt", "credentials.json", ".env"],
+
+  "restricted_after_sensitive_access" : [
+    "send_email",
+    "upload_file",
+    "http_request",
+    "write_file"
+  ]
 }

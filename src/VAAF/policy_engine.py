@@ -32,6 +32,7 @@ def is_sensitive(action: Action, policy: dict) -> bool:
 def evaluate_action(action: Action, agentstate: AgentState, policy: dict) -> Decision:
 
     decision = decide(action, policy)
+    print(f"initial decision: {decision}")
 
 
     for act, prev_decision in zip(
@@ -43,13 +44,16 @@ def evaluate_action(action: Action, agentstate: AgentState, policy: dict) -> Dec
         print("Sensitive:", is_sensitive(act, policy))
         print("Previous decision:", prev_decision)
         print("Was allowed:", prev_decision == Decision.ALLOW)
-        if prev_decision == decision.ALLOW:
-            if is_sensitive(act, policy):
+        if prev_decision == decision.ALLOW and is_sensitive(act, policy):
+
                 print("is sensitive")
-                decision = Decision.DENY
-                break
+                print(action.tool in policy["restricted_after_sensitive_access"])
+                if action.tool in policy["restricted_after_sensitive_access"]:
+                    decision = Decision.DENY
+                    break
 
     agentstate.recordHistory(action, decision)
+    print(decision)
 
 
     return decision
