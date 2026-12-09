@@ -7,10 +7,6 @@ class Decision(Enum):
     DENY = "DENY"
     REQUIRE_APPROVAL = "REQUIRE_APPROVAL"
 
-class DataSensitivity(Enum):
-    LOW = "LOW"
-    HIGH = "HIGH"
-    MEDIUM = "MEDIUM"
 
 
 @dataclass

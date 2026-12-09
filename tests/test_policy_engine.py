@@ -1,5 +1,5 @@
 import pytest
-from src.VAAF.models import AgentState, Decision, DataSensitivity, Action
+from src.VAAF.models import AgentState, Decision, Action
 from src.VAAF.policy_engine import evaluate_action
 
 @pytest.fixture
@@ -8,7 +8,7 @@ def policy():
         "allowed_tools" : ["read_file", "send_email"],
         "blocked_tools" : ["delete_file"],
         "approval_required" : ["write_file"],
-        "sensitive_arg" : ["password.txt", "confidential.txt"]
+        "sensitive_arg" : ["passwords.txt", "confidential.txt"]
     }
 
 @pytest.fixture

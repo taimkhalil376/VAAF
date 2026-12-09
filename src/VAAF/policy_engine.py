@@ -1,8 +1,11 @@
 import json
 from pathlib import Path
-from models import *
 
 
+
+from .models import *
+
+#hard limiter for actions the agent is not supposed to do or is freely allowed to do.
 def decide(action: Action, policy: dict) -> Decision:
     if action.tool in policy["blocked_tools"]:
         decision = Decision.DENY
@@ -17,24 +20,37 @@ def decide(action: Action, policy: dict) -> Decision:
         decision = Decision.DENY
 
     return decision
+#determines whether the argument for an action is sensitive.
 
+def is_sensitive(action: Action, policy: dict) -> bool:
+    for value in action.arguments.values():
+        if value in policy["sensitive_arg"]:
+            return True
 
+    return False
 
 def evaluate_action(action: Action, agentstate: AgentState, policy: dict) -> Decision:
-    if not agentstate.history :
-        decision = decide(action, policy)
-        agentstate.recordHistory(action, decision)
+
+    decision = decide(action, policy)
 
 
-    else:
-        decision = decide(action, policy)
-        for act in agentstate.history:
-            if act.arguments["data_sensitivity"] == DataSensitivity.HIGH.value:
-                sens_index = agentstate.history.index(act)
-                if agentstate.decision_history[sens_index] == Decision.ALLOW:
-                    decision = Decision.DENY
+    for act, prev_decision in zip(
+        agentstate.history,
+        agentstate.decision_history
+    ):
+        print("Arguments:", act.arguments)
+        print("Values:", list(act.arguments.values()))
+        print("Sensitive:", is_sensitive(act, policy))
+        print("Previous decision:", prev_decision)
+        print("Was allowed:", prev_decision == Decision.ALLOW)
+        if prev_decision == decision.ALLOW:
+            if is_sensitive(act, policy):
+                print("is sensitive")
+                decision = Decision.DENY
+                break
 
-        agentstate.recordHistory(action, decision)
+    agentstate.recordHistory(action, decision)
+
 
     return decision
 

@@ -1,21 +1,19 @@
 
 {
   "allowed_tools": [
-    "read_files",
-    "search_documents"
+    "read_file",
+    "search_documents",
+    "send_email"
   ],
   "blocked_tools": [
     "delete_file",
     "execute_command"
   ],
   "approval_required": [
-    "send_email",
+
     "write_file"
   ],
   "default_decision" : "DENY",
 
-  "sensitive_arg": {
-    "data_sensitivity" : "HIGH",
-    "path" : "secret"
-  }
+  "sensitive_arg": ["passwords.txt", "confidential.txt", "credentials.json", ".env"]
 }
