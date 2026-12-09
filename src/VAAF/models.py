@@ -21,6 +21,7 @@ class AgentState:
     session_id: str
     history : list[Action] = field(default_factory=list)
     decision_history : list[Decision] = field(default_factory=list)
+    has_accessed_sens_info: bool = False
 
     def recordHistory(self, action: Action, decision: Decision):
         self.history.append(action)

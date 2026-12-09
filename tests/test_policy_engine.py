@@ -24,18 +24,15 @@ def test_allowed_action(policy, agent):
 
     assert evaluate_action(action, agent, policy) == Decision.ALLOW
 
-
 def test_blocked_action(policy, agent):
     action = Action("delete_file", {"path": "public.txt"})
 
     assert evaluate_action(action, agent, policy) == Decision.DENY
 
-
 def test_approval_required(policy, agent):
     action = Action("write_file", {"path": "public.txt"})
 
     assert evaluate_action(action, agent, policy) == Decision.REQUIRE_APPROVAL
-
 
 def test_unknown_action(policy, agent):
     action = Action("unknown_tool", {})
