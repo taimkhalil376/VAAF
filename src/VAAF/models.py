@@ -14,18 +14,27 @@ class Action:
     tool: str
     arguments: dict
 
+class ExecutionStatus(Enum):
+    NOT_EXECUTED = "NOT_EXECUTED"
+    SUCCESS = "SUCCESS"
+    FAILED = "FAILED"
+
+@dataclass
+class ActionRecord:
+    action: Action
+    decision: Decision
+    executionstatus: ExecutionStatus
+
 
 @dataclass
 class AgentState:
     agent_id : str
     session_id: str
-    history : list[Action] = field(default_factory=list)
-    decision_history : list[Decision] = field(default_factory=list)
+    history: list[ActionRecord] = field(default_factory=list)
     has_accessed_sens_info: bool = False
 
-    def recordHistory(self, action: Action, decision: Decision):
-        self.history.append(action)
-        self.decision_history.append(decision)
+    def recordHistory(self, actionrecord: ActionRecord):
+        self.history.append(actionrecord)
 
 
 

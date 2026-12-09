@@ -1,6 +1,7 @@
 import pytest
-from src.VAAF.models import AgentState, Decision, Action
+from src.VAAF.models import AgentState, Decision, Action, ExecutionStatus
 from src.VAAF.policy_engine import evaluate_action
+from src.VAAF.firewall import process_action
 
 @pytest.fixture
 def policy():
@@ -46,9 +47,9 @@ def test_sensitive_history(policy, agent):
         "recipient": "external@example.com"
     })
 
-    assert evaluate_action(read, agent, policy) == Decision.ALLOW
+    assert process_action(read, agent, policy).decision == Decision.ALLOW
 
-    assert evaluate_action(send, agent, policy) == Decision.DENY
+    assert process_action(send,agent, policy ).decision == Decision.DENY
 
 def test_denied_sensitive_access(policy, agent):
     action = Action("delete_file", {"path": "passwords.txt"})
@@ -77,22 +78,22 @@ def test_agent_isolation(policy, agent):
 def test_history_recording(policy, agent):
     action = Action("read_file", {"path": "public.txt"})
 
-    evaluate_action(action, agent, policy)
+    record = process_action(action, agent, policy)
 
     assert len(agent.history) == 1
-    assert len(agent.decision_history) == 1
-
-    assert agent.history[0] == action
-    assert agent.decision_history[0] == Decision.ALLOW
+    assert agent.history[0] == record
+    assert agent.history[0].action == action
+    assert agent.history[0].decision == Decision.ALLOW
+    assert agent.history[0].executionstatus == ExecutionStatus.SUCCESS
 
 def test_allowed_tools_after_sensitive_access(policy, agent):
     read = Action("read_file", {"path": "passwords.txt"})
     read2 = Action("search_documents", {"path": "public.txt"})
     send = Action("send_email", {"recipient": "someone@example.com"})
 
-    assert evaluate_action(read, agent, policy) == Decision.ALLOW
-    assert evaluate_action(read2, agent, policy) == Decision.ALLOW
-    assert evaluate_action(send, agent, policy) == Decision.DENY
+    assert process_action(read, agent, policy).decision == Decision.ALLOW
+    assert process_action(read2, agent, policy).decision == Decision.ALLOW
+    assert process_action(send, agent, policy).decision == Decision.DENY
 
 def test_restricted_tool_after_denied_sensitive_access(policy, agent):
     delete = Action("delete_file", {"path": "passwords.txt"})

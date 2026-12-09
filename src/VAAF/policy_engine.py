@@ -35,10 +35,7 @@ def evaluate_action(action: Action, agentstate: AgentState, policy: dict) -> Dec
         if action.tool in policy["restricted_after_sensitive_access"]:
             decision = Decision.DENY
 
-    if decision == decision.ALLOW and is_sensitive(action, policy):
-            agentstate.has_accessed_sens_info = True
 
-    agentstate.recordHistory(action, decision)
     print(decision)
 
 
