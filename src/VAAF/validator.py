@@ -73,8 +73,6 @@ def validate_policy(policy: dict) -> bool:
     }
     required_keys = list_keys | {"default_decision"}
 
-    if not required_keys.issubset(policy.keys()):
-        return False
 
     if set(policy.keys()) != required_keys:
         return False

@@ -44,6 +44,9 @@ def test_invalid_default_decision(policy):
     policy["default_decision"] = "ALLOW"
     assert validate_policy(policy) is False
 
+def test_valid_policy(policy):
+    assert validate_policy(policy) is True
+
 
 @pytest.mark.parametrize("first, second", [
     ("allowed_tools", "blocked_tools"),
