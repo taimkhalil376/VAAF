@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+from src.VAAF.audit import AuditLogger
 from src.VAAF.models import Action, AgentState
 from src.VAAF.firewall import process_action
 
@@ -38,8 +39,10 @@ def main():
     print("VAAF — Runtime Security Demonstration")
     print("-" * 50)
 
+    logger = AuditLogger("audit.jsonl")
+
     for index, action in enumerate(actions, start=1):
-        record = process_action(action, agent, policy)
+        record = process_action(action, agent, policy, logger)
 
         print(f"[{index}] Tool: {action.tool}")
         print(f"Decision: {record.policy_decision.decision.value}")

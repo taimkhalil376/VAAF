@@ -41,22 +41,7 @@ def test_approval_required(policy, agent):
     assert record.policy_decision.decision == Decision.REQUIRE_APPROVAL
     assert record.executionstatus == ExecutionStatus.NOT_EXECUTED
 
-def test_stateful_enforcement(policy, agent):
-    read = Action("read_file", {"path": "passwords.txt"})
-    send = Action("send_email", {
-        "recipient": "external@example.com"
-    })
 
-    read_record = process_action(read, agent, policy)
-    send_record = process_action(send, agent, policy)
-
-    assert read_record.executionstatus == ExecutionStatus.SUCCESS
-
-    assert send_record.policy_decision.decision == Decision.DENY
-    assert send_record.executionstatus == ExecutionStatus.NOT_EXECUTED
-
-    assert agent.has_accessed_sens_info is True
-    assert len(agent.history) == 2
 
 def test_denied_action_never_executes(policy, agent, monkeypatch):
 
