@@ -1,4 +1,4 @@
-from .models import Action, AgentState, ActionRecord, ExecutionStatus, Decision
+from .models import Action, AgentState, ActionRecord, ExecutionStatus, Decision, Decision_Reason, PolicyDecision
 from .executor import execute_action
 from .policy_engine import evaluate_action, is_sensitive
 from .validator import validate_policy, validate_tool_argument, validate_action
@@ -12,14 +12,16 @@ def process_action(action: Action, agentstate: AgentState, policy: dict) -> Acti
     if not validate_action(action):
         raise ValueError("invalid action structure")
 
-    decision = evaluate_action(action, agentstate, policy)
-    if decision == Decision.ALLOW:
+    policy_decision = evaluate_action(action, agentstate, policy)
+
+
+    if policy_decision.decision == Decision.ALLOW:
         if not validate_tool_argument(action):
-            decision = Decision.DENY
+            policy_decision = PolicyDecision(Decision.DENY, Decision_Reason.INVALID_ARGUMENTS)
 
 
     status = ExecutionStatus.NOT_EXECUTED
-    if decision == Decision.ALLOW:
+    if policy_decision.decision == Decision.ALLOW:
         try:
 
             execute_action(action)
@@ -31,7 +33,7 @@ def process_action(action: Action, agentstate: AgentState, policy: dict) -> Acti
         if is_sensitive(action, policy):
             agentstate.has_accessed_sens_info = True
 
-    actionrecord = ActionRecord(action, decision, status)
+    actionrecord = ActionRecord(action, policy_decision, status)
     agentstate.recordHistory(actionrecord)
     return actionrecord
 

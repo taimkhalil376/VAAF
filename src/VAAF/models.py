@@ -18,11 +18,23 @@ class ExecutionStatus(Enum):
     NOT_EXECUTED = "NOT_EXECUTED"
     SUCCESS = "SUCCESS"
     FAILED = "FAILED"
+class Decision_Reason(Enum):
+    BLOCKED_TOOL = "BLOCKED_TOOL"
+    DEFAULT_DENY = "DEFAULT_DENY"
+    SENSITIVE_SESSION_RESTRICTION = "SENSITIVE_SESSION_RESTRICTION"
+    INVALID_ARGUMENTS = "INVALID_ARGUMENTS"
+    APPROVAL_REQUIRED = "APPROVAL_REQUIRED"
+    ALLOWED_TOOL = "ALLOWED_TOOL"
+
+@dataclass(frozen=True)
+class PolicyDecision:
+    decision: Decision
+    reason: Decision_Reason
 
 @dataclass
 class ActionRecord:
     action: Action
-    decision: Decision
+    policy_decision: PolicyDecision
     executionstatus: ExecutionStatus
 
 
@@ -35,6 +47,8 @@ class AgentState:
 
     def recordHistory(self, actionrecord: ActionRecord):
         self.history.append(actionrecord)
+
+
 
 
 

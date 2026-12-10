@@ -3,20 +3,27 @@ from pathlib import Path
 from .models import *
 
 #hard limiter for actions the agent is not supposed to do or is freely allowed to do.
-def decide(action: Action, policy: dict) -> Decision:
+def decide(action: Action, policy: dict) -> PolicyDecision:
     if action.tool in policy["blocked_tools"]:
         decision = Decision.DENY
+        reason = Decision_Reason.BLOCKED_TOOL
 
     elif action.tool in policy["approval_required"]:
         decision = Decision.REQUIRE_APPROVAL
+        reason = Decision_Reason.APPROVAL_REQUIRED
+
 
     elif action.tool in policy["allowed_tools"]:
         decision = Decision.ALLOW
+        reason = Decision_Reason.ALLOWED_TOOL
 
     else:
         decision = Decision.DENY
+        reason = Decision_Reason.DEFAULT_DENY
 
-    return decision
+    policy_decision = PolicyDecision(decision, reason)
+
+    return policy_decision
 
 #determines whether the argument for an action is sensitive.
 def is_sensitive(action: Action, policy: dict) -> bool:
@@ -26,19 +33,23 @@ def is_sensitive(action: Action, policy: dict) -> bool:
 
 
 #evaluates whether action is allowed or not
-def evaluate_action(action: Action, agentstate: AgentState, policy: dict) -> Decision:
+def evaluate_action(action: Action, agentstate: AgentState, policy: dict) -> PolicyDecision:
 
-    decision = decide(action, policy)
+    policy_decision = decide(action, policy)
+
+
+    if policy_decision.decision == Decision.DENY:
+        return policy_decision
 
 
     if agentstate.has_accessed_sens_info:
         if action.tool in policy["restricted_after_sensitive_access"]:
-            decision = Decision.DENY
+            return PolicyDecision(Decision.DENY, Decision_Reason.SENSITIVE_SESSION_RESTRICTION)
 
 
 
 
-    return decision
+    return policy_decision
 
 
 

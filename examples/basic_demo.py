@@ -1,8 +1,8 @@
 import json
 from pathlib import Path
 
-from VAAF.models import Action, AgentState
-from VAAF.firewall import process_action
+from src.VAAF.models import Action, AgentState
+from src.VAAF.firewall import process_action
 
 
 def main():
@@ -42,7 +42,8 @@ def main():
         record = process_action(action, agent, policy)
 
         print(f"[{index}] Tool: {action.tool}")
-        print(f"Decision: {record.decision.value}")
+        print(f"Decision: {record.policy_decision.decision.value}")
+        print(f"Reason: {record.policy_decision.reason.value}")
         print(f"Execution: {record.executionstatus.value}")
         print(f"Sensitive session: {agent.has_accessed_sens_info}")
         print("-" * 50)
