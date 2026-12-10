@@ -1,7 +1,10 @@
 from uuid import uuid4
 from datetime import datetime, timezone
 from dataclasses import asdict
-from .models import AuditEvent, ActionRecord, AgentState
+
+from sympy.physics.units import action
+
+from .models import AuditEvent, ActionRecord, AgentState, Decision_Reason, Decision, ExecutionStatus
 import json
 
 
@@ -22,6 +25,20 @@ def create_audit_event(record: ActionRecord,agentstate: AgentState,sensitive_sta
         sensitive_state_after=agentstate.has_accessed_sens_info
     )
 
+#we need to log the invalid structured request as well so we add a function that generate a rejected structure.
+
+def create_rejection_event(agentstate: AgentState, reason: Decision_Reason) -> AuditEvent:
+    return AuditEvent(action_id=str(uuid4()),
+                      timestamp= datetime.now(timezone.utc).isoformat(),
+                      agent_id=agentstate.agent_id,
+                      session_id=agentstate.session_id,
+                      tool="UNKNOWN",
+                      decision=Decision.DENY.value,
+                      reason=reason.value,
+                      execution_status=ExecutionStatus.NOT_EXECUTED.value,
+                      sensitive_state_before=agentstate.has_accessed_sens_info,
+                      sensitive_state_after=agentstate.has_accessed_sens_info
+                      )
 
 
 class AuditLogger:

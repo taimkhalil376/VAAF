@@ -7,6 +7,10 @@ class Decision(Enum):
     DENY = "DENY"
     REQUIRE_APPROVAL = "REQUIRE_APPROVAL"
 
+class AuditStatus(Enum):
+    NOT_ATTEMPTED = "NOT_ATTEMPTED"
+    SUCCESS = "SUCCESS"
+    FAILED = "FAILED"
 
 
 @dataclass
@@ -25,6 +29,7 @@ class Decision_Reason(Enum):
     INVALID_ARGUMENTS = "INVALID_ARGUMENTS"
     APPROVAL_REQUIRED = "APPROVAL_REQUIRED"
     ALLOWED_TOOL = "ALLOWED_TOOL"
+    INVALID_ACTION_STRUCTURE = "INVALID_ACTION_STRUCTURE"
 
 @dataclass(frozen=True)
 class PolicyDecision:
@@ -36,6 +41,7 @@ class ActionRecord:
     action: Action
     policy_decision: PolicyDecision
     executionstatus: ExecutionStatus
+    audit_status: AuditStatus = AuditStatus.NOT_ATTEMPTED
 
 
 @dataclass

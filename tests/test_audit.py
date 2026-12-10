@@ -8,7 +8,7 @@ import src.VAAF.firewall as firewall
 
 from src.VAAF.audit import AuditLogger
 from src.VAAF.firewall import process_action
-from src.VAAF.models import Action, ExecutionStatus
+from src.VAAF.models import Action, ExecutionStatus, AuditStatus, Decision
 
 
 @pytest.fixture
@@ -243,3 +243,158 @@ def test_firewall_without_logger(
 
     assert record.executionstatus == ExecutionStatus.SUCCESS
     assert not (tmp_path / "audit.jsonl").exists()
+
+
+
+def test_audit_failure_preserves_execution(
+    tmp_path, policy, agent
+):
+    logger = AuditLogger(
+        tmp_path / "nonexistent_directory" / "audit.jsonl"
+    )
+
+    action = Action("read_file", {"path": "passwords.txt"})
+
+    record = process_action(action, agent, policy, logger)
+
+    assert record.executionstatus == ExecutionStatus.SUCCESS
+    assert record.audit_status == AuditStatus.FAILED
+    assert agent.has_accessed_sens_info is True
+    assert len(agent.history) == 1
+    assert agent.history[0].audit_status == AuditStatus.FAILED
+
+def test_successful_audit_status(policy, agent, audit_logger):
+    action = Action("read_file", {"path": "public.txt"})
+
+    record = process_action(action, agent, policy, audit_logger)
+
+    assert record.executionstatus == ExecutionStatus.SUCCESS
+    assert record.audit_status == AuditStatus.SUCCESS
+
+
+def test_denied_action_with_audit_failure(tmp_path, policy, agent):
+    logger = AuditLogger(tmp_path / "missing" / "audit.jsonl")
+    action = Action("delete_file", {"path": "public.txt"})
+
+    record = process_action(action, agent, policy, logger)
+
+    assert record.policy_decision.decision == Decision.DENY
+    assert record.executionstatus == ExecutionStatus.NOT_EXECUTED
+    assert record.audit_status == AuditStatus.FAILED
+
+
+def test_failed_execution_with_successful_audit(
+    policy, agent, audit_logger
+):
+    action = Action("read_file", {"path": "confidential.txt"})
+
+    record = process_action(action, agent, policy, audit_logger)
+
+    assert record.executionstatus == ExecutionStatus.FAILED
+    assert record.audit_status == AuditStatus.SUCCESS
+
+
+def test_audit_status_without_logger(policy, agent):
+    action = Action("read_file", {"path": "public.txt"})
+
+    record = process_action(action, agent, policy)
+
+    assert record.executionstatus == ExecutionStatus.SUCCESS
+    assert record.audit_status == AuditStatus.NOT_ATTEMPTED
+
+@pytest.mark.parametrize("action", [
+    None,
+    "read_file",
+    Action("", {}),
+    Action(123, {}),
+    Action("read_file", []),
+    Action("read_file", {123: "public.txt"}),
+])
+def test_malformed_action_auditing(
+    action, policy, agent, audit_logger, monkeypatch
+):
+    def unexpected_execution(*args, **kwargs):
+        pytest.fail("Malformed action reached executor")
+
+    monkeypatch.setattr(
+        firewall, "execute_action", unexpected_execution
+    )
+
+    with pytest.raises(ValueError):
+        process_action(action, agent, policy, audit_logger)
+
+    events = read_events(audit_logger)
+
+    assert len(events) == 1
+
+    event = events[0]
+
+    assert event["tool"] == "UNKNOWN"
+    assert event["decision"] == "DENY"
+    assert event["reason"] == "INVALID_ACTION_STRUCTURE"
+    assert event["execution_status"] == "NOT_EXECUTED"
+    assert event["agent_id"] == agent.agent_id
+    assert event["session_id"] == agent.session_id
+    assert event["sensitive_state_before"] is False
+    assert event["sensitive_state_after"] is False
+
+    assert len(agent.history) == 0
+    assert agent.has_accessed_sens_info is False
+
+def test_malformed_action_with_audit_failure(
+    tmp_path, policy, agent
+):
+    logger = AuditLogger(tmp_path / "missing" / "audit.jsonl")
+
+    with pytest.raises(ValueError, match="audit logging failed"):
+        process_action(None, agent, policy, logger)
+
+    assert len(agent.history) == 0
+    assert agent.has_accessed_sens_info is False
+def test_malformed_action_without_logger(
+    tmp_path, policy, agent, monkeypatch
+):
+    monkeypatch.chdir(tmp_path)
+
+    with pytest.raises(ValueError):
+        process_action(None, agent, policy)
+
+    assert not (tmp_path / "audit.jsonl").exists()
+    assert len(agent.history) == 0
+
+def test_malformed_action_preserves_sensitive_state(
+    policy, agent, audit_logger
+):
+    process_action(
+        Action("read_file", {"path": "passwords.txt"}),
+        agent,
+        policy,
+        audit_logger
+    )
+
+    with pytest.raises(ValueError):
+        process_action(None, agent, policy, audit_logger)
+
+    events = read_events(audit_logger)
+
+    assert len(events) == 2
+    assert events[1]["sensitive_state_before"] is True
+    assert events[1]["sensitive_state_after"] is True
+
+    assert agent.has_accessed_sens_info is True
+    assert len(agent.history) == 1
+def test_malformed_input_is_not_logged(
+    policy, agent, audit_logger
+):
+    secret = "PRIVATE_MALFORMED_INPUT_123"
+
+    action = Action("", {"path": secret})
+
+    with pytest.raises(ValueError):
+        process_action(action, agent, policy, audit_logger)
+
+    with open(audit_logger.path, "r", encoding="utf-8") as file:
+        content = file.read()
+
+    assert secret not in content
+    assert json.loads(content)["tool"] == "UNKNOWN"

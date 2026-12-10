@@ -1,8 +1,9 @@
-from .models import Action, AgentState, ActionRecord, ExecutionStatus, Decision, Decision_Reason, PolicyDecision
+from .models import Action, AgentState, ActionRecord, ExecutionStatus, Decision, Decision_Reason, PolicyDecision, \
+    AuditStatus
 from .executor import execute_action
 from .policy_engine import evaluate_action, is_sensitive
 from .validator import validate_policy, validate_tool_argument, validate_action
-from .audit import AuditLogger, create_audit_event
+from .audit import AuditLogger, create_audit_event, create_rejection_event
 
 
 def process_action(action: Action, agentstate: AgentState, policy: dict, audit_logger: AuditLogger | None = None) -> ActionRecord:
@@ -14,7 +15,14 @@ def process_action(action: Action, agentstate: AgentState, policy: dict, audit_l
         raise ValueError("Invalid security policy")
 
     if not validate_action(action):
-        raise ValueError("invalid action structure")
+        if audit_logger is not None:
+            event = create_rejection_event(agentstate, Decision_Reason.INVALID_ACTION_STRUCTURE)
+            try:
+                audit_logger.log(event)
+            except OSError:
+                raise ValueError("Invalid action structure; audit logging failed") from None
+
+        raise ValueError("Invalid action structure")
 
     policy_decision = evaluate_action(action, agentstate, policy)
 
@@ -41,8 +49,12 @@ def process_action(action: Action, agentstate: AgentState, policy: dict, audit_l
     agentstate.recordHistory(actionrecord)
 
     if audit_logger is not None:
-        event = create_audit_event(actionrecord, agentstate, sensitive_state_before)
-        audit_logger.log(event)
+        try:
+            event = create_audit_event(actionrecord, agentstate, sensitive_state_before)
+            audit_logger.log(event)
+            actionrecord.audit_status = AuditStatus.SUCCESS
+        except OSError:
+            actionrecord.audit_status = AuditStatus.FAILED
 
 
 
