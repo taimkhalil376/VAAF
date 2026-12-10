@@ -29,14 +29,13 @@ def is_sensitive(action: Action, policy: dict) -> bool:
 def evaluate_action(action: Action, agentstate: AgentState, policy: dict) -> Decision:
 
     decision = decide(action, policy)
-    print(f"initial decision: {decision}")
+
 
     if agentstate.has_accessed_sens_info:
         if action.tool in policy["restricted_after_sensitive_access"]:
             decision = Decision.DENY
 
 
-    print(decision)
 
 
     return decision

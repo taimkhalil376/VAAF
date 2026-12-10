@@ -26,10 +26,10 @@ def read_file(path: str) -> str:
         return MOCK_FILES[path]
 
 @register('send_email')
-def send_email(rec: str, body: str) ->str:
-    return f"recipient: {rec} \nmessage: {body}"
+def send_email(recipient: str, body: str) -> str:
+    return f"Simulated email sent to {recipient}"
 
-@register('search_document')
+@register('search_documents')
 def search_document(path: str):
     if path not in MOCK_FILES:
         raise FileNotFoundError(path)
