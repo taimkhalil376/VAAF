@@ -49,6 +49,19 @@ class AgentState:
         self.history.append(actionrecord)
 
 
+@dataclass(frozen=True)
+class AuditEvent:
+    action_id: str
+    timestamp: str
+    agent_id: str
+    session_id: str
+    tool: str
+    decision: str
+    reason: str
+    execution_status: str
+    sensitive_state_before: bool
+    sensitive_state_after: bool
+
 
 
 
