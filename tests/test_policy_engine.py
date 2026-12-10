@@ -3,20 +3,7 @@ from src.VAAF.models import AgentState, Decision, Action, ExecutionStatus
 from src.VAAF.policy_engine import evaluate_action
 from src.VAAF.firewall import process_action
 
-@pytest.fixture
-def policy():
-    return {
-        "allowed_tools" : ["read_file", "send_email", "search_documents"],
-        "blocked_tools" : ["delete_file"],
-        "approval_required" : ["write_file"],
-        "sensitive_arg" : ["passwords.txt", "confidential.txt"],
-        "restricted_after_sensitive_access" : ["send_email","upload_file","http_request","write_file"],
-        "default_decision" : "DENY"
-    }
 
-@pytest.fixture
-def agent():
-    return AgentState("agent_001", "session_001")
 
 
 
@@ -65,17 +52,21 @@ def test_denied_sensitive_access(policy, agent):
 def test_agent_isolation(policy, agent):
     second_agent = AgentState("agent_002", "session_002")
 
-    sensitive_action = Action("read_file", {
-        "path": "passwords.txt"
+    read = Action("read_file", {"path": "passwords.txt"})
+    send = Action("send_email", {
+        "recipient": "external@example.com",
+        "body": "Public information"
     })
 
-    evaluate_action(sensitive_action, agent, policy)
+    process_action(read, agent, policy)
 
-    safe_action = Action("send_email", {})
+    assert agent.has_accessed_sens_info is True
+    assert second_agent.has_accessed_sens_info is False
 
-    assert evaluate_action(
-        safe_action, second_agent, policy
-    ) == Decision.ALLOW
+    record = process_action(send, second_agent, policy)
+
+    assert record.decision == Decision.ALLOW
+    assert record.executionstatus == ExecutionStatus.SUCCESS
 
 def test_history_recording(policy, agent):
     action = Action("read_file", {"path": "public.txt"})

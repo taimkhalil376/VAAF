@@ -79,3 +79,17 @@ def test_approval_required_action(agent, policy):
     record = firewall.process_action(action, agent, policy)
 
     assert record.decision == Decision.REQUIRE_APPROVAL
+
+def test_invalid_arguments_never_execute(policy, agent, monkeypatch):
+
+    def fake_executor(action):
+        pytest.fail("Invalid action reached executor!")
+
+    monkeypatch.setattr(firewall, "execute_action", fake_executor)
+
+    action = Action("read_file", {"path": 123})
+
+    record = firewall.process_action(action, agent, policy)
+
+    assert record.decision == Decision.DENY
+    assert record.executionstatus == ExecutionStatus.NOT_EXECUTED
