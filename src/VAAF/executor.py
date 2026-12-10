@@ -25,7 +25,16 @@ def read_file(path: str) -> str:
     else:
         return MOCK_FILES[path]
 
+@register('send_email')
+def send_email(rec: str, body: str) ->str:
+    return f"recipient: {rec} \nmessage: {body}"
 
+@register('search_document')
+def search_document(path: str):
+    if path not in MOCK_FILES:
+        raise FileNotFoundError(path)
+    else:
+        return MOCK_FILES[path]
 
 def execute_action(action: Action):
     if action.tool  not in TOOLS:
