@@ -2,171 +2,277 @@
 
 ## 1. Overview
 
-VAAF (Verifiable Agent Action Firewall) is a deterministic, model-independent security framework designed to control the execution of actions proposed by autonomous AI agents.
+VAAF (Verifiable Agent Action Firewall) is an experimental, deterministic, model-independent security framework for controlling actions proposed by autonomous AI agents. It separates probabilistic agent reasoning from deterministic authorization, input validation, tool execution, security state management and auditing.
 
-The architecture separates probabilistic AI reasoning from deterministic authorization, tool execution and security state management.
+The current prototype provides an in-process service interface, session ownership checks, agent-level sensitivity tracking and simulated tool execution. It does not yet provide an authenticated network interface, isolated execution or automated policy verification. Its intended trust model is described in the [threat model](threat_model.md).
 
 ## 2. Current Architecture
 
 ```mermaid
 flowchart TD
-    A[Incoming Action] --> F[Firewall Coordinator]
-    F --> P[Policy Engine]
-    J[JSON Security Policy] --> P
-    S[Agent Security State] --> P
-    P --> D{Authorization Decision}
+    C[Caller / future authenticated API] -->|Agent identity, session ID, action| S[FirewallService]
+    P[Trusted policy configuration] --> S
+    subgraph VAAF[Trusted VAAF process]
+        S --> M[SessionManager]
+        M <--> SS[(Session states)]
+        M <--> AS[(Sensitive agent identities)]
+        S -->|Owned state and internal policy| F[Firewall coordinator]
+        F --> V[Validator]
+        F --> E[Policy engine]
+        F --> X[Registered mock executor]
+        F --> L[Optional audit logger]
+        L --> J[(JSONL audit file)]
+        F -->|ActionRecord or exception| S
+    end
+    S -->|Result or rejection| C
+```
 
-    D -->|ALLOW| E[Tool Executor]
-    D -->|DENY| N[Not Executed]
-    D -->|REQUIRE_APPROVAL| N
+The service is the intended public programming interface. It owns a validated copy of the policy, a session manager and an optional audit logger. The firewall remains an internal action-processing component. The depicted trust boundary is an architectural assumption, not an isolation mechanism enforced by Python.
 
-    E --> R{Execution Outcome}
-    R -->|Success| U[Update Security State]
-    R -->|Failure| H[Create Action Record]
+The caller supplies an agent identity in the current Python interface. It must be treated as a trusted identity supplied by a future authentication layer, not as proof that the caller is that agent.
 
+### Request processing
+
+```mermaid
+flowchart TD
+    A[Submit action] --> B[Retrieve session and check ownership]
+    B -->|Unknown or wrong owner| R[Raise KeyError or PermissionError]
+    B -->|Owned| C[Synchronize agent sensitivity into session]
+    C --> D[Validate policy and action structure]
+    D -->|Invalid policy| I[Raise ValueError]
+    D -->|Malformed action| J[Attempt safe rejection audit]
+    J --> I
+    D -->|Valid| E[Evaluate policy]
+    E -->|DENY or REQUIRE_APPROVAL| N[Not executed]
+    E -->|ALLOW| V[Validate tool arguments]
+    V -->|Invalid| N2[DENY: INVALID_ARGUMENTS]
+    N2 --> N
+    V -->|Valid| X[Execute tool]
+    X -->|Success| U[Update sensitivity if classified sensitive]
+    X -->|Handled failure| H[Construct ActionRecord]
     U --> H
     N --> H
-    H --> S
-    H --> O[Return Action Record]
+    H --> L[Attempt optional audit and record audit status]
+    L --> M[Append completed record to history]
+    M --> F[Finally: propagate session sensitivity to agent]
+    I --> F
+    X -. Unexpected exception .-> F
+    F --> O[Return result or propagate exception]
 ```
+
+The service calls the firewall once per accepted submission. Ownership is verified before processing. The `finally` block propagates a sensitivity flag already set by the firewall even if subsequent processing raises an exception. It does not recover sensitivity if an exception occurs before that flag is set.
 
 ## 3. Core Components
 
 | Component | Responsibility |
 |---|---|
-| `models.py` | Defines actions, authorization decisions, execution statuses, action records and agent security state. |
-| `policy_engine.py` | Performs deterministic and stateful authorization without modifying agent state. |
-| `executor.py` | Executes registered simulated tools and reports execution outcomes through return values or exceptions. |
-| `firewall.py` | Coordinates authorization, execution, security state updates and history recording. |
-| `default.json` | Defines configurable security policies. |
-| `tests/` | Contains unit and integration tests covering authorization, execution and stateful security behaviour. |
+| `models.py` | Actions, policy decisions, reason codes, execution and audit statuses, action records, session state and audit events. |
+| `policy_engine.py` | Deterministic stateful authorization and argument-based sensitivity classification. |
+| `validator.py` | Policy schema, action structure and tool argument validation. |
+| `executor.py` | Registration and dispatch of simulated tools. |
+| `firewall.py` | Validation, authorization, execution, session sensitivity updates, history and audit handling. |
+| `audit.py` | Normal and rejection event construction; JSONL append logging. |
+| `session_manager.py` | UUID-based session lifecycle, ownership checks and in-memory agent sensitivity tracking. |
+| `service.py` | Trusted orchestration, policy ownership, session access control and sensitivity synchronization. |
+| `policies/default.json` | Configurable security rules. |
+| `examples/basic_demo.py` | Simulated authorization demonstration; migrate callers to the service interface as appropriate. |
+| `tests/` | Unit and integration regression tests. |
 
 ## 4. Data Models
 
 ### Action
 
-Represents an operation requested by an agent, containing a tool name and structured arguments.
+A tool name (`tool`) and a dictionary of structured arguments (`arguments`).
 
-### Decision
+### Decision and Decision_Reason
 
-Represents one of three authorization outcomes:
+`Decision` has three outcomes: `ALLOW`, `DENY` and `REQUIRE_APPROVAL`.
 
-- `ALLOW`
-- `DENY`
-- `REQUIRE_APPROVAL`
+| Reason | Decision | Meaning |
+|---|---|---|
+| `ALLOWED_TOOL` | `ALLOW` | Explicitly permitted tool. |
+| `BLOCKED_TOOL` | `DENY` | Explicitly blocked tool. |
+| `DEFAULT_DENY` | `DENY` | No explicit authorization. |
+| `APPROVAL_REQUIRED` | `REQUIRE_APPROVAL` | Approval is required; no execution occurs. |
+| `SENSITIVE_SESSION_RESTRICTION` | `DENY` | The tool is restricted after sensitive access. The existing enum name is retained even though sensitivity is now propagated across an agent's sessions. |
+| `INVALID_ARGUMENTS` | `DENY` | An otherwise allowed action fails argument validation. |
+| `INVALID_ACTION_STRUCTURE` | `DENY` | A malformed action is rejected; this reason appears in its optional rejection audit event. |
 
-### ExecutionStatus
+`PolicyDecision` is a frozen dataclass combining a decision and its reason.
 
-Represents the outcome of an execution attempt:
+### ExecutionStatus and AuditStatus
 
-- `NOT_EXECUTED`
-- `SUCCESS`
-- `FAILED`
+Execution and audit outcomes are independent of authorization.
+
+| Type | Values |
+|---|---|
+| `ExecutionStatus` | `NOT_EXECUTED`, `SUCCESS`, `FAILED` |
+| `AuditStatus` | `NOT_ATTEMPTED`, `SUCCESS`, `FAILED` |
+
+An action may be allowed and executed successfully even if audit logging fails. Audit success means the append operation returned without a handled error; it does not guarantee durable storage.
 
 ### ActionRecord
 
-Combines an action, its authorization decision and its execution status into a unified history record.
+Contains an `Action`, a `PolicyDecision`, `executionstatus` and `audit_status`. Records are stored in the session's in-memory history. Tool return values are not currently exposed through this record.
 
-### AgentState
+### AgentState and agent-level sensitivity
 
-Maintains agent identity, session identity, action history and session-level sensitivity state.
+`AgentState` represents a session and holds `agent_id`, `session_id`, history and `has_accessed_sens_info`. Each session has a separate history and a local sensitivity flag.
+
+`SessionManager` maintains two internal collections:
+
+```python
+self._sessions: dict[str, AgentState] = {}
+self._sensitive_agents: set[str] = set()
+```
+
+The set represents agent-level sensitivity within the service instance. Session flags are synchronized lazily before action processing; inactive sessions may temporarily hold an older flag. Sessions created after an agent becomes sensitive inherit that status immediately.
+
+### AuditEvent
+
+A frozen dataclass containing selected event metadata:
+
+| Field | Type |
+|---|---|
+| `action_id` | UUID4 string |
+| `timestamp` | ISO 8601 UTC string |
+| `agent_id`, `session_id`, `tool` | String |
+| `decision`, `reason`, `execution_status` | String |
+| `sensitive_state_before`, `sensitive_state_after` | Boolean |
+
+The audit event describes effective session sensitivity at processing time, after the service's initial synchronization. It does not contain raw tool arguments or results, or the audit status of its own write.
 
 ## 5. Architectural Design Decisions
 
-### Deterministic Authorization
+### Deterministic authorization and default deny
 
-Identical actions, policies and relevant security states produce identical authorization decisions.
+The policy engine checks blocked, approval-required and allowed tools in that order. Unlisted tools are denied. Existing denials retain their original reason. A sensitive-state restriction overrides otherwise allowed or approval-required actions. Tool argument validation can then deny an otherwise allowed request.
 
-### Default-Deny Authorization
+### Layered validation and trusted configuration
 
-Actions without explicit authorization are denied. Denial takes precedence over permission.
+The service rejects invalid policies during construction and stores a deep copy to protect its configuration from subsequent changes to the caller's original dictionary and nested lists. The firewall still validates policy on each request.
 
-### Separation of Authorization and Execution
+Policy validation requires exactly the configured keys, lists of non-blank strings, a `DENY` default and disjoint allowed, blocked and approval-required lists. Conditional restrictions may overlap these lists.
 
-An authorized action is not necessarily a successfully executed action.
+Action validation requires an `Action`, a non-blank string tool name and a dictionary with string keys. For otherwise allowed tools, argument validation checks registry membership, uses `inspect.signature().bind()` to bind keyword arguments and checks exact types for supported concrete annotations (`str`, `int`, `float`, `bool`). Semantic validation and general Python typing are not supported.
 
-The policy engine determines whether execution is permitted, while the executor performs the operation. The firewall coordinator records the outcome and updates security state.
+### Separation of authorization and execution
 
-Denied actions and actions requiring approval are not executed automatically.
+Only allowed actions with valid tool arguments reach the executor. Denied actions and actions requiring approval are not executed. The coordinator handles `ValueError`, `FileNotFoundError` and `TypeError` from execution as failures. Successful execution of a classified sensitive action sets the session flag. Sensitivity classification matches top-level argument values exactly against `sensitive_arg`; it is not content inspection or information-flow tracking.
 
-### Stateful Policy Enforcement
+### Service facade and ownership
 
-Authorization decisions consider the agent's current security state.
+`FirewallService` exposes the following interface (using the current argument order):
 
-Following successful simulated access to sensitive information, configured tools may be restricted to prevent unauthorized information transfer.
+```python
+create_session(agent_id: str) -> str
+submit_action(session_id: str, action: Action, agent_id: str) -> ActionRecord
+close_session(session_id: str, agent_id: str) -> None
+```
 
-### Selective Restrictions
+The session manager generates UUID4 identifiers and stores the corresponding state. `get_owned_session()` retrieves the stored session and compares its owner with the supplied trusted identity. Unknown sessions raise `KeyError`; wrong-owner requests raise `PermissionError`. Submission and closure both require ownership. Session state is not accepted from the caller through the service methods.
 
-Only tools specified by the stateful security policy receive additional restrictions after sensitive access. Other authorized operations may continue.
+The internal `get_session()` and `get_owned_session()` methods return mutable state references and are intended only for trusted components. Python's underscore convention does not enforce security isolation.
 
-### Session-Level Sensitivity Tracking
+### Monotonic agent-level sensitivity
 
-A boolean sensitivity flag replaces repeated traversal of the action history.
+The previous session-only model allowed an agent to escape restrictions by creating another session. In the revised model:
 
-Checking previous sensitive access requires O(1) time relative to the number of historical actions. Argument classification and policy lookup have separate computational costs.
+1. New sessions inherit sensitivity from the agent-level set.
+2. Before each owned submission, a sensitive agent's session flag is set to `True`.
+3. The firewall processes the action once and updates the flag on successful sensitive access.
+4. In `finally`, a true session flag is propagated back to the agent-level set.
+5. Closing a session removes its session state but never removes the agent from the sensitive set.
 
-For the current mock environment, sensitivity state is updated following successful execution of an action classified as sensitive.
+For agent identity `a`, let `S_t(a)` be 1 when `a` belongs to the sensitive set after operation `t`, and 0 otherwise. The intended invariant is:
 
-### Decorator-Based Tool Registration
+`S_(t+1)(a) >= S_t(a)`
 
-Tools are registered through a decorator-based registry, allowing new simulated tools to be introduced without modifying the executor's dispatch logic.
+After a successfully classified sensitive access, all subsequent submissions by the same identity for tools in `restricted_after_sensitive_access` must be denied, regardless of which owned session is used. This is a conditional property of sequential operation within one service instance; it is not a formal proof or a guarantee against identity changes, restarts or concurrent requests.
 
-Only registered tools can be executed through the executor.
+### Structured auditing and failure handling
 
-### Unified Action History
+`create_audit_event()` extracts metadata and creates a UUID4 and UTC timestamp at event construction. `AuditLogger.log()` serializes the dataclass and appends one UTF-8 JSON object per line. Ordinary actions return an `ActionRecord` with the final audit status. A handled `OSError` during logging does not erase execution results or security state.
 
-Authorization decisions and execution outcomes are stored together using ActionRecord objects.
+A malformed action is rejected with `ValueError`. If logging is configured, `create_rejection_event()` constructs a minimal event using `tool="UNKNOWN"`, `DENY`, `INVALID_ACTION_STRUCTURE`, and `NOT_EXECUTED`, without inspecting malformed input. If logging fails, the validation error reports the audit failure. Malformed requests do not create action-history records.
 
-This replaces separate history lists and reduces the possibility of inconsistent records.
+Invalid policies and ownership failures occur outside this action audit path. No logger means no persistent action audit. Raw arguments and results are excluded from JSONL events, but metadata may still be sensitive and raw arguments remain in action history.
 
-### Separation of Responsibilities
+### Example of service usage
 
-The policy engine does not modify security state or execute tools. This makes authorization logic easier to test and provides a foundation for future automated policy verification.
+The following illustrative example uses the current service interface and default mock policy. Run from the repository root with the package installed.
+
+```python
+import json
+from pathlib import Path
+
+from VAAF.audit import AuditLogger
+from VAAF.models import Action, Decision, ExecutionStatus
+from VAAF.service import FirewallService
+
+policy = json.loads(Path("policies/default.json").read_text(encoding="utf-8"))
+service = FirewallService(policy, AuditLogger("audit.jsonl"))
+
+agent_id = "agent1"  # Trusted identity in this local demonstration.
+session_a = service.create_session(agent_id)
+session_b = service.create_session(agent_id)
+email = Action("send_email", {"recipient": "external@example.com", "body": "Hello"})
+
+assert service.submit_action(session_a, email, agent_id).executionstatus == ExecutionStatus.SUCCESS
+read = service.submit_action(session_a, Action("read_file", {"path": "passwords.txt"}), agent_id)
+assert read.executionstatus == ExecutionStatus.SUCCESS
+assert service.submit_action(session_b, email, agent_id).policy_decision.decision == Decision.DENY
+
+service.close_session(session_a, agent_id)
+service.close_session(session_b, agent_id)
+session_c = service.create_session(agent_id)
+assert service.submit_action(session_c, email, agent_id).policy_decision.decision == Decision.DENY
+```
+
+The email operation is simulated. The example illustrates cross-session restrictions, not actual transmission of sensitive data.
 
 ## 6. Testing Strategy
 
-VAAF uses pytest to verify its security behaviour.
+Pytest unit and integration coverage includes:
 
-The test suite is divided into:
+- Policy decisions, reason precedence, default deny and pure evaluation.
+- Tool registration and dispatch, argument validation and policy schema checks.
+- Firewall execution control, sensitivity transitions and history.
+- JSONL schema, appending, metadata, malformed rejection logging and audit failure reporting.
+- Session creation, UUIDs, history isolation, lifecycle and ownership checks.
+- Service configuration isolation, action submission, audit integration and rejection before firewall processing.
+- Cross-session sensitivity, including older and newly created sessions, closure and reopening, and different agent identities.
+- Failed sensitive access, audit failure, exceptions after a sensitive flag has been set, and one executor invocation per successful submission.
 
-- **Policy engine tests:** deterministic authorization and state-dependent decisions.
-- **Executor tests:** tool dispatch, successful execution and error handling.
-- **Firewall integration tests:** execution control, sensitivity state transitions and history recording.
-
-Regression testing is used to ensure architectural changes preserve previously established security behaviour.
+The latest cross-session regression suite was prepared for these properties; the current full-suite result must be verified against the latest checkout. The previous CI configuration runs Python 3.11–3.13. Passing tests provide regression evidence, not formal verification.
 
 ## 7. Current Limitations
 
-- Tool execution is limited to a simulated environment.
-- Sensitive argument detection relies on exact value matching.
-- Security state and action history are stored in memory.
-- Input and policy validation remain incomplete.
-- Human approval workflows are not yet implemented.
-- Process isolation and credential isolation are not implemented.
-- Direct access to the executor is not independently prevented.
-- Real-world tools may partially execute or disclose information before reporting failure.
-- Structured audit logging is not yet implemented.
-- No external AI agent has been integrated.
-- Security properties have not been formally verified.
+- Agent identity is a trusted input in the local service; authentication and a network boundary are not implemented. UUIDs are identifiers, not authentication credentials.
+- Agent sensitivity and session history are in memory. Restarting or creating another service instance resets the tracked state. No shared store or concurrency controls are implemented.
+- Concurrent submissions could interleave authorization and sensitivity updates; the invariant currently assumes sequential processing.
+- Session resets cannot clear sensitivity for the same identity within one instance, but identity changes and information sharing between identities are not prevented.
+- Exact argument matching can miss aliases, nested data and indirect disclosures. Real tools can disclose data or partially execute before reporting failure.
+- No real tool isolation, credential isolation or enforcement against direct executor access is implemented. The registry and internal objects are mutable, and returned records may alias in-memory history.
+- No approval workflow or production-grade tool argument semantics are implemented.
+- Auditing is optional, post-execution, non-transactional and not tamper-evident. Ownership failures, lifecycle events and invalid policies are not covered by the current action audit path. Unexpected errors may interrupt recording.
+- One execution per submission is not an exactly-once delivery guarantee across retries or crashes.
+- Automated verification, external AI integration and empirical benchmarking remain unimplemented.
 
 ## 8. Planned Architecture
 
-Future development will introduce:
+1. Authenticated REST interface and trusted identity derivation; keep policy and state server-owned.
+2. Model-independent agent integration and controlled tool-result delivery.
+3. Execution isolation, lifecycle controls, and a defined concurrency/persistence model before stronger deployment guarantees are claimed.
+4. Finite-state policy abstraction, explicit security invariants, automated reachability analysis and counterexample generation.
+5. Reproducible benchmarks comparing stateless and stateful authorization, including security effectiveness and performance overhead.
 
-- Action and policy schema validation.
-- Structured audit logging and decision reasoning.
-- Trusted session management.
-- Enforced execution boundaries.
-- REST API integration.
-- Model-independent AI agent integration.
-- Automated policy verification.
-- Counterexample generation.
-- Reproducible security benchmarks.
+The verifier must state its assumptions about actions, state transitions and execution outcomes. Verification of an abstraction alone does not establish security of the full runtime.
 
 ## 9. Project Status
 
-VAAF is an experimental, independent security engineering project under active development.
+VAAF currently demonstrates deterministic authorization, layered validation, simulated execution, structured audit handling, service-owned session state, ownership checks and agent-level sensitivity propagation.
 
-The current implementation demonstrates deterministic authorization, stateful security enforcement and controlled execution within a simulated environment.
+The research objective is to investigate verifiable runtime authorization for AI agent actions. The next development milestone is the REST service interface. Automated verification, counterexample generation and empirical evaluation remain future work.
 
-It is not intended for production security use.
+VAAF is an experimental research prototype, not a production security product.
