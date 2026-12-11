@@ -17,6 +17,9 @@ The AI propses actions. the firewall determines whether excution is authorized.
 
 # Documentation
 
+- [System Architecture](docs/architecture.md)
+- [Threat Model](docs/threat_model.md)
+
 # Research Objective
 
 *  investigate deterministic authorization for AI agents.
