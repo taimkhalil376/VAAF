@@ -1,7 +1,7 @@
 
 from .models import AgentState
 from uuid import uuid4
-
+from .exception import SessionNotFound
 
 
 
@@ -21,10 +21,16 @@ class SessionManager:
         return session_id
 
     def get_session(self, session_id: str) -> AgentState:
-        return self._sessions[session_id]
+        try:
+            return self._sessions[session_id]
+        except KeyError:
+            raise SessionNotFound("Session not found") from None
 
     def close_session(self, session_id: str) -> None:
-        del self._sessions[session_id]
+        try:
+            del self._sessions[session_id]
+        except KeyError:
+            raise SessionNotFound("Session not found") from None
 
     def get_owned_session(self,
                           session_id: str,

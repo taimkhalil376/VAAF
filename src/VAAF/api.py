@@ -7,6 +7,7 @@ from fastapi.security import (
 from .service import FirewallService
 from .schemas import SessionResponse, ActionRequest, ActionResponse
 from .models import Action
+from .exception import SessionNotFound
 
 
 def create_app(
@@ -60,7 +61,7 @@ def create_app(
     ):
         try:
             service.close_session(session_id, agent_id)
-        except KeyError:
+        except SessionNotFound:
             raise HTTPException(status_code=404, detail="Session not found")
         except PermissionError:
             raise HTTPException(status_code=403, detail="Session access denied")
@@ -78,7 +79,7 @@ def create_app(
             record = service.submit_action(session_id, Action(request.tool, request.arguments), agent_id)
         except ValueError:
             raise HTTPException(status_code=422, detail="Malformed action structure")
-        except KeyError:
+        except SessionNotFound:
             raise HTTPException(status_code=404, detail="Unknown session")
         except PermissionError:
             raise HTTPException(status_code=403, detail="Forbidden Access")

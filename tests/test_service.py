@@ -4,6 +4,7 @@ import pytest
 from uuid import UUID
 
 import src.VAAF.service as service_module
+from src.VAAF.exception import SessionNotFound
 
 from src.VAAF.service import FirewallService
 from src.VAAF.audit import AuditLogger
@@ -164,7 +165,7 @@ def test_unknown_session_rejection(service, monkeypatch):
 
     action = Action("read_file", {"path": "public.txt"})
     agent_id = "agent1"
-    with pytest.raises(KeyError):
+    with pytest.raises(SessionNotFound):
         service.submit_action("unknown-session", action, agent_id)
 
 
@@ -185,7 +186,7 @@ def test_closed_session_rejection(service, monkeypatch):
 
     action = Action("read_file", {"path": "public.txt"})
 
-    with pytest.raises(KeyError):
+    with pytest.raises(SessionNotFound):
         service.submit_action(session_id, action, agent_id)
 
 
@@ -258,7 +259,7 @@ def test_authorized_session_closure(service):
 
     service.close_session(agent_id="agent1", session_id=session_id)
 
-    with pytest.raises(KeyError):
+    with pytest.raises(SessionNotFound):
         service.submit_action(
             agent_id="agent1",
             session_id=session_id,

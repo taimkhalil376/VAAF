@@ -538,3 +538,25 @@ def test_argument_denial_does_not_taint_or_block_later_valid_email(client):
     response = submit(client, session_id, SEND_EMAIL)
 
     assert response.json()["decision"] == "ALLOW"
+
+import src.VAAF.service as service_module
+
+
+def test_internal_key_error_is_not_reported_as_unknown_session(policy, monkeypatch):
+    # Regression: api.py used to turn ANY KeyError into "404 Unknown session",
+    # which disguised real bugs as a missing session.
+    service = FirewallService(policy)
+    app = create_app(service, {AGENT_A_TOKEN: AGENT_A_ID})
+    client = TestClient(app, raise_server_exceptions=False)
+    session_id = create_session(client)
+
+    def broken_process_action(*args, **kwargs):
+        raise KeyError("internal-detail-should-not-leak")
+
+    monkeypatch.setattr(service_module, "process_action", broken_process_action)
+
+    response = submit(client, session_id, READ_PUBLIC)
+
+    assert response.status_code == 500
+    # The internal error message must not be sent back to the caller.
+    assert "internal-detail-should-not-leak" not in response.text

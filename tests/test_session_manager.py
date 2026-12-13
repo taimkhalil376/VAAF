@@ -1,6 +1,7 @@
 import pytest
 from uuid import UUID
 
+from src.VAAF.exception import SessionNotFound
 from src.VAAF.session_manager import SessionManager
 from src.VAAF.models import AgentState
 
@@ -102,7 +103,7 @@ def test_close_session(manager):
 
     manager.close_session(session_id)
 
-    with pytest.raises(KeyError):
+    with pytest.raises(SessionNotFound):
         manager.get_session(session_id)
 
 
@@ -116,12 +117,12 @@ def test_closing_session_does_not_affect_others(manager):
 
 
 def test_get_unknown_session(manager):
-    with pytest.raises(KeyError):
+    with pytest.raises(SessionNotFound):
         manager.get_session("nonexistent-session")
 
 
 def test_close_unknown_session(manager):
-    with pytest.raises(KeyError):
+    with pytest.raises(SessionNotFound):
         manager.close_session("nonexistent-session")
 
 
@@ -133,7 +134,7 @@ def test_closed_session_cannot_be_reused(manager):
 
     assert old_session != new_session
 
-    with pytest.raises(KeyError):
+    with pytest.raises(SessionNotFound):
         manager.get_session(old_session)
 
 def test_get_owned_session(manager):
@@ -153,7 +154,7 @@ def test_get_session_wrong_owner(manager):
 
 
 def test_get_owned_unknown_session(manager):
-    with pytest.raises(KeyError):
+    with pytest.raises(SessionNotFound):
         manager.get_owned_session("unknown-session", "agent1")
 
 def test_mark_sensitive_access(manager):
@@ -188,3 +189,25 @@ def test_sensitivity_persists_after_session_closure(manager):
     state = manager.get_session(new_session)
 
     assert state.has_accessed_sens_info is True
+
+from src.VAAF.exception import SessionNotFound, VAAFError
+from src.VAAF.session_manager import SessionManager
+
+
+def test_unknown_session_raises_session_not_found():
+    manager = SessionManager()
+    with pytest.raises(SessionNotFound):
+        manager.get_session("does-not-exist")
+
+
+def test_closing_unknown_session_raises_session_not_found():
+    manager = SessionManager()
+    with pytest.raises(SessionNotFound):
+        manager.close_session("does-not-exist")
+
+
+def test_session_not_found_is_not_a_key_error():
+    # Guards against someone "simplifying" it back into a KeyError subclass,
+    # which would reintroduce the broad-catch problem.
+    assert issubclass(SessionNotFound, VAAFError)
+    assert not issubclass(SessionNotFound, KeyError)
