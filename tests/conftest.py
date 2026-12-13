@@ -26,7 +26,8 @@ def policy():
             "send_email",
             "write_file"
         ],
-        "default_decision": "DENY"
+        "default_decision": "DENY",
+                            "argument_rules": {}
     }
 
 

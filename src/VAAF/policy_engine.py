@@ -5,6 +5,7 @@ from pathlib import Path
 
 from .models import *
 
+
 #hard limiter for actions the agent is not supposed to do or is freely allowed to do.
 def decide(action: Action, policy: dict) -> PolicyDecision:
     if action.tool in policy["blocked_tools"]:
@@ -73,6 +74,20 @@ def is_allowed_recipient(recipient: str, allowed_domains: list[str]) -> bool:
     if not local:
         return False
     return domain in allowed_domains_lower
+
+def check_argument_rules(action: Action, policy: dict) -> bool:
+    tool_rules = policy["argument_rules"].get(action.tool)
+    if tool_rules is None:
+        return True
+
+    for arg_name, rule in tool_rules.items():
+        value = action.arguments.get(arg_name)
+        if not isinstance(value, str):
+            return False
+
+        if not is_allowed_recipient(value, rule["allowed_domains"]):
+            return False
+    return True
 
 
 

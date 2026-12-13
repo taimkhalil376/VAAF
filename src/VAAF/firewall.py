@@ -1,7 +1,7 @@
 from .models import Action, AgentState, ActionRecord, ExecutionStatus, Decision, Decision_Reason, PolicyDecision, \
     AuditStatus
 from .executor import execute_action
-from .policy_engine import evaluate_action, is_sensitive
+from .policy_engine import evaluate_action, is_sensitive, check_argument_rules
 from .validator import validate_policy, validate_tool_argument, validate_action
 from .audit import AuditLogger, create_audit_event, create_rejection_event
 
@@ -26,10 +26,11 @@ def process_action(action: Action, agentstate: AgentState, policy: dict, audit_l
 
     policy_decision = evaluate_action(action, agentstate, policy)
 
-
     if policy_decision.decision == Decision.ALLOW:
         if not validate_tool_argument(action):
             policy_decision = PolicyDecision(Decision.DENY, Decision_Reason.INVALID_ARGUMENTS)
+        elif not check_argument_rules(action, policy):
+            policy_decision = PolicyDecision(Decision.DENY, Decision_Reason.ARGUMENT_NOT_PERMITTED)
 
 
     status = ExecutionStatus.NOT_EXECUTED

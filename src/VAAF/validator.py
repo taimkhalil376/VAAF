@@ -71,7 +71,7 @@ def validate_policy(policy: dict) -> bool:
         "restricted_after_sensitive_access",
         "sensitive_arg"
     }
-    required_keys = list_keys | {"default_decision"}
+    required_keys = list_keys | {"default_decision", "argument_rules"}
 
 
     if set(policy.keys()) != required_keys:
@@ -92,6 +92,8 @@ def validate_policy(policy: dict) -> bool:
 
 
     if not has_no_contradiction(policy):
+        return False
+    if not validate_argument_rules(policy["argument_rules"], policy):
         return False
 
     return True
