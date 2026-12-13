@@ -8,13 +8,17 @@ version = "0.1.0"
 description = "A deterministic and stateful action firewall for AI agents."
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "fastapi>= 0.168.0",
+    "pydantic>= 2.0"
+]
 
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0",
     "pytest-cov>=5.0",
-    "ruff>=0.9"
+    "ruff>=0.9",
+    "httpx>= 0.29.0"
 ]
 
 [tool.setuptools.packages.find]

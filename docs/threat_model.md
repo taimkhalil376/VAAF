@@ -84,6 +84,14 @@ A handled audit write failure does not alter a normal action's authorization or 
 
 Each valid, owned service submission invokes the firewall once. A normally allowed, valid action invokes its executor once per submission. This does not imply exactly-once execution across retries, timeouts or crashes.
 
+### P7 - Sensitive access: design decision
+
+Only a successful sensitive access can lead to agent restriction, since failed attempt don't pose a risk of leaking sensitive information since the agent hasn't read the documents.
+But this also has a downside, the agent can probe sensitive files without being marked as sensitive and is a real security limitation, with that in mind, the audit log keeps track of that
+so whichever agent is trying to probe the sensitive files, would be visible in the audit log.
+
+note: 
+    Future content-inspection features (e.g. a context engine) may only make a decision stricter (ALLOW → DENY), never looser. If the check fails or times out, the action is denied (fail closed).
 ## 6. Illustrative attack traces
 
 These traces describe the configured mock tools and policy. They are examples for regression testing and eventual reachability analysis.
