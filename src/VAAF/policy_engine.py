@@ -56,6 +56,7 @@ def evaluate_action(action: Action, agentstate: AgentState, policy: dict) -> Pol
     return policy_decision
 
 def is_allowed_recipient(recipient: str, allowed_domains: list[str]) -> bool:
+
     allowed_domains_lower = [domain.lower() for domain in allowed_domains]
     if recipient.count("@") != 1:
         return False

@@ -27,10 +27,12 @@ AGENT_B_TOKEN = "test-token-agent-b"
 AGENT_B_ID = "agent_b"
 
 
+EMAIL_DOMAIN_RULES = {"send_email": {"recipient": {"allowed_domains": ["example.com"]}}}
 
 
 @pytest.fixture
 def client(policy):
+    policy["argument_rules"] = EMAIL_DOMAIN_RULES
     service = FirewallService(policy)
     app = create_app(
         service,
@@ -40,6 +42,8 @@ def client(policy):
         },
     )
     return TestClient(app)
+
+
 
 
 def auth(token: str) -> dict[str, str]:
@@ -438,6 +442,98 @@ def test_failed_sensitive_read_does_not_restrict(client):
     session_id = create_session(client)
     read = submit(client, session_id, {"tool": "read_file", "arguments": {"path": "confidential.txt"}})
     assert read.json()["execution_status"] == "FAILED"
+
+    response = submit(client, session_id, SEND_EMAIL)
+
+    assert response.json()["decision"] == "ALLOW"
+
+
+
+
+
+# --------------------------------------------------------------------------
+# Argument rules through HTTP
+# --------------------------------------------------------------------------
+
+EXTERNAL_EMAIL = {
+    "tool": "send_email",
+    "arguments": {"recipient": "attacker@evil.com", "body": "Hello"},
+}
+
+
+def test_email_to_allowed_domain_is_executed(client):
+    session_id = create_session(client)
+
+    response = submit(client, session_id, SEND_EMAIL)
+
+    body = response.json()
+    assert body["decision"] == "ALLOW"
+    assert body["execution_status"] == "SUCCESS"
+
+
+def test_email_to_external_domain_is_denied(client):
+    session_id = create_session(client)
+
+    response = submit(client, session_id, EXTERNAL_EMAIL)
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "decision": "DENY",
+        "reason": "ARGUMENT_NOT_PERMITTED",
+        "execution_status": "NOT_EXECUTED",
+        "audit_status": "NOT_ATTEMPTED",
+    }
+
+
+def test_lookalike_domain_is_denied(client):
+    session_id = create_session(client)
+    body = {"tool": "send_email", "arguments": {"recipient": "x@notexample.com", "body": "Hi"}}
+
+    response = submit(client, session_id, body)
+
+    assert response.json()["reason"] == "ARGUMENT_NOT_PERMITTED"
+
+
+def test_malformed_argument_is_invalid_not_forbidden(client):
+    # Shape is checked before policy: a wrongly typed recipient is a
+    # malformed call (INVALID_ARGUMENTS), not a policy violation.
+    session_id = create_session(client)
+    body = {"tool": "send_email", "arguments": {"recipient": 123, "body": "Hi"}}
+
+    response = submit(client, session_id, body)
+
+    assert response.json()["reason"] == "INVALID_ARGUMENTS"
+
+
+def test_argument_rules_do_not_weaken_sensitive_restriction(client):
+    # Regression: an *allowed* recipient must still be blocked after a
+    # sensitive read.
+    session_id = create_session(client)
+    submit(client, session_id, READ_SENSITIVE)
+
+    response = submit(client, session_id, SEND_EMAIL)
+
+    assert response.json()["reason"] == "SENSITIVE_SESSION_RESTRICTION"
+
+
+def test_sensitive_restriction_reported_before_argument_rules(client):
+    # Design decision: when both apply, the sensitive restriction is the
+    # reported reason, because evaluate_action runs before argument checks.
+    session_id = create_session(client)
+    submit(client, session_id, READ_SENSITIVE)
+
+    response = submit(client, session_id, EXTERNAL_EMAIL)
+
+    body = response.json()
+    assert body["decision"] == "DENY"
+    assert body["reason"] == "SENSITIVE_SESSION_RESTRICTION"
+
+
+def test_argument_denial_does_not_taint_or_block_later_valid_email(client):
+    # A denied external email must not change state: a following
+    # internal email still goes through.
+    session_id = create_session(client)
+    submit(client, session_id, EXTERNAL_EMAIL)
 
     response = submit(client, session_id, SEND_EMAIL)
 
