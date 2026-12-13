@@ -4,7 +4,8 @@ from src.VAAF.models import Action
 from src.VAAF.validator import (
     validate_action,
     validate_tool_argument,
-    validate_policy
+    validate_policy,
+validate_argument_rules
 )
 
 
@@ -57,4 +58,19 @@ def test_contradictory_policy(policy, first, second):
     policy[first].append("example_tool")
     policy[second].append("example_tool")
 
+    assert validate_policy(policy) is False
+@pytest.mark.parametrize("bad_rules", [
+    [],
+    {"send_emil": {"recipient": {"allowed_domains": ["ourcompany.com"]}}},
+    {"send_email": {"recipient": {"": ["ourcompany.com"]}}}, #no allowed_domain
+    {"send_email": {"recipient": {"allowed_domains": "ourcompany.com"}}} #not a list
+
+] )
+def test_bad_argument_rules(bad_rules, policy):
+    validation = validate_argument_rules(bad_rules, policy)
+
+    assert validation is False
+
+def test_validate_policy_rejects_bad_argument_rules(policy):
+    policy["argument_rules"] = []          # anything invalid
     assert validate_policy(policy) is False

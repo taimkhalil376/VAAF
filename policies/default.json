@@ -22,5 +22,10 @@
     "upload_file",
     "http_request",
     "write_file"
-  ]
+  ],
+  "argument_rules": {
+    "send_email": {
+      "recipient": {"allowed_domains": ["ourcompany.com"]}
+  }
+}
 }

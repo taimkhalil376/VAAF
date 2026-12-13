@@ -96,6 +96,36 @@ def validate_policy(policy: dict) -> bool:
 
     return True
 
+def validate_argument_rules(rules, policy) -> bool:
+    if not isinstance(rules, dict):
+        return False
+    for tool_name, arg_rules in rules.items():
+        if tool_name not in policy["allowed_tools"]:
+            return False
+        if not isinstance(arg_rules, dict):
+            return False
+        for arg_name, rule in arg_rules.items():
+            if not isinstance(rule, dict):
+                return False
+            if rule.keys() !={"allowed_domains"}:
+                return False
+            if rule["allowed_domains"] is  None:
+                return False
+            domains = rule["allowed_domains"]
+            if not isinstance(domains, list) or not domains:
+                return False
+
+            for domain in domains:
+                if not isinstance(domain, str) or domain == "":
+                    return False
+                if domain.count("@"):
+                    return False
+
+    return True
+
+
+
+
 
 
 
