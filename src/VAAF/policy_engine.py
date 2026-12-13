@@ -1,5 +1,8 @@
 import json
 from pathlib import Path
+
+
+
 from .models import *
 
 #hard limiter for actions the agent is not supposed to do or is freely allowed to do.
@@ -50,6 +53,30 @@ def evaluate_action(action: Action, agentstate: AgentState, policy: dict) -> Pol
 
 
     return policy_decision
+
+def is_allowed_recipient(recipient: str, allowed_domains: list[str]) -> bool:
+    allowed_domains_lower = [domain.lower() for domain in allowed_domains]
+    if recipient.count("@") != 1:
+        return False
+    recipient = recipient.lower()
+    local, domain = recipient.split("@")
+    punct = [","]
+    if any(
+        x in local for x in punct
+    ):
+
+        return False
+    if any(
+            ch.isspace() for ch in recipient
+    ):
+        return False
+    if not local:
+        return False
+    return domain in allowed_domains_lower
+
+
+
+
 
 
 
