@@ -1,9 +1,29 @@
 from .models import Action, AgentState, ActionRecord, ExecutionStatus, Decision, Decision_Reason, PolicyDecision, \
-    AuditStatus
+    AuditStatus, SENSITIVE
 from .executor import execute_action
 from .policy_engine import evaluate_action, is_sensitive, check_argument_rules
 from .validator import validate_policy, validate_tool_argument, validate_action
 from .audit import AuditLogger, create_audit_event, create_rejection_event
+
+
+def decide(action: Action, agentstate: AgentState, policy: dict) -> PolicyDecision:
+    if not validate_action(action):
+        raise ValueError("Invalid action structure")
+
+    policy_decision = evaluate_action(action, agentstate, policy)
+
+    if policy_decision.decision == Decision.ALLOW:
+        if not validate_tool_argument(action):
+            return PolicyDecision(Decision.DENY, Decision_Reason.INVALID_ARGUMENTS)
+        if not check_argument_rules(action, policy):
+            return PolicyDecision(Decision.DENY, Decision_Reason.ARGUMENT_NOT_PERMITTED)
+
+    return policy_decision
+
+
+def record_outcome(action: Action, agentstate: AgentState, policy: dict, status: ExecutionStatus) -> None:
+    if status == ExecutionStatus.SUCCESS and is_sensitive(action, policy):
+        agentstate.labels.add(SENSITIVE)
 
 
 def process_action(action: Action, agentstate: AgentState, policy: dict, audit_logger: AuditLogger | None = None) -> ActionRecord:
@@ -24,14 +44,7 @@ def process_action(action: Action, agentstate: AgentState, policy: dict, audit_l
 
         raise ValueError("Invalid action structure")
 
-    policy_decision = evaluate_action(action, agentstate, policy)
-
-    if policy_decision.decision == Decision.ALLOW:
-        if not validate_tool_argument(action):
-            policy_decision = PolicyDecision(Decision.DENY, Decision_Reason.INVALID_ARGUMENTS)
-        elif not check_argument_rules(action, policy):
-            policy_decision = PolicyDecision(Decision.DENY, Decision_Reason.ARGUMENT_NOT_PERMITTED)
-
+    policy_decision = decide(action, agentstate, policy)
 
     status = ExecutionStatus.NOT_EXECUTED
     if policy_decision.decision == Decision.ALLOW:
@@ -42,9 +55,7 @@ def process_action(action: Action, agentstate: AgentState, policy: dict, audit_l
         except (ValueError, FileNotFoundError, TypeError):
             status = ExecutionStatus.FAILED
 
-    if status == ExecutionStatus.SUCCESS:
-        if is_sensitive(action, policy):
-            agentstate.has_accessed_sens_info = True
+    record_outcome(action, agentstate, policy, status)
 
     actionrecord = ActionRecord(action, policy_decision, status)
     agentstate.recordHistory(actionrecord)
