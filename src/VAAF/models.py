@@ -46,12 +46,26 @@ class ActionRecord:
     audit_status: AuditStatus = AuditStatus.NOT_ATTEMPTED
 
 
+SENSITIVE = "sensitive"
+UNTRUSTED = "untrusted"
+
+
 @dataclass
 class AgentState:
-    agent_id : str
+    agent_id: str
     session_id: str
     history: list[ActionRecord] = field(default_factory=list)
-    has_accessed_sens_info: bool = False
+    labels: set[str] = field(default_factory=set)
+
+    @property
+    def has_accessed_sens_info(self) -> bool:
+        return SENSITIVE in self.labels
+
+    @has_accessed_sens_info.setter
+    def has_accessed_sens_info(self, value: bool) -> None:
+        if value is not True:
+            raise ValueError("Labels can only be added, never removed")
+        self.labels.add(SENSITIVE)
 
     def recordHistory(self, actionrecord: ActionRecord):
         self.history.append(actionrecord)

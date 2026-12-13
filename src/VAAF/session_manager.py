@@ -1,5 +1,5 @@
 
-from .models import AgentState
+from .models import AgentState, SENSITIVE
 from uuid import uuid4
 from .exception import SessionNotFound
 
@@ -9,16 +9,21 @@ from .exception import SessionNotFound
 class SessionManager:
     def __init__(self):
         self._sessions: dict[str, AgentState] = {}
-        self._sensitive_agents: set[str]= set()
+        self._agent_labels: dict[str, set[str]] = {}
 
     def create_session(self, agent_id: str) -> str:
         session_id = str(uuid4())
         agentstate = AgentState(agent_id, session_id)
-        if self.has_sensitive_access(agent_id):
-            agentstate.has_accessed_sens_info = True
+        agentstate.labels |= self.get_labels(agent_id)
 
         self._sessions[session_id] = agentstate
         return session_id
+
+    def add_labels(self, agent_id: str, labels: set[str]) -> None:
+        self._agent_labels.setdefault(agent_id, set()).update(labels)
+
+    def get_labels(self, agent_id: str) -> set[str]:
+        return set(self._agent_labels.get(agent_id, set()))
 
     def get_session(self, session_id: str) -> AgentState:
         try:
@@ -43,10 +48,10 @@ class SessionManager:
         return current_agent_state
 
     def mark_sensitive_access(self, agent_id: str) -> None:
-        self._sensitive_agents.add(agent_id)
+        self.add_labels(agent_id, {SENSITIVE})
 
     def has_sensitive_access(self, agent_id: str) -> bool:
-        return agent_id in self._sensitive_agents
+        return SENSITIVE in self.get_labels(agent_id)
 
 
 

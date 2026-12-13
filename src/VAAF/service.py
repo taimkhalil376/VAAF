@@ -26,8 +26,7 @@ class FirewallService:
     def submit_action(self, session_id: str, action: Action, agent_id: str) -> ActionRecord:
         with self._lock:
             agent_state = self._session_manager.get_owned_session(session_id, agent_id)
-            if self._session_manager.has_sensitive_access(agent_id):
-                agent_state.has_accessed_sens_info = True
+            agent_state.labels |= self._session_manager.get_labels(agent_id)
             try:
                 return process_action(
                     action,
@@ -36,8 +35,7 @@ class FirewallService:
                     self._audit_logger
                 )
             finally:
-                if agent_state.has_accessed_sens_info:
-                    self._session_manager.mark_sensitive_access(agent_id)
+                self._session_manager.add_labels(agent_id, agent_state.labels)
 
 
 
