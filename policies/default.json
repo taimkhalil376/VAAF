@@ -26,6 +26,7 @@
   "argument_rules": {
     "send_email": {
       "recipient": {"allowed_domains": ["ourcompany.com"]}
-  }
+  },
+    "effectful_tools" : ["send_email"]
 }
 }

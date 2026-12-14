@@ -27,7 +27,9 @@ def policy():
             "write_file"
         ],
         "default_decision": "DENY",
-                            "argument_rules": {}
+        "argument_rules": {},
+        "effectful_tools": [],
+
     }
 
 

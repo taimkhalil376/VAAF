@@ -1,5 +1,5 @@
 from .exception import BranchNotFoundError, BranchAccessDeniedError, BranchStateError
-from .models import Action, ActionRecord, Branch, BranchStatus, AgentState
+from .models import Action, ActionRecord, Branch, BranchStatus, AgentState, Decision
 from .session_manager import SessionManager
 from .firewall import process_action
 from .audit import AuditLogger
@@ -91,11 +91,15 @@ class FirewallService:
             branch = self._owned_branch(branch_id, agent_id)
             if branch.status != BranchStatus.OPEN:
                 raise BranchStateError(f"Cannot act on a {branch.status.value} branch")
-            # Labels from outside the fork flow in; nothing flows out until commit.
             branch.state.labels |= self._session_manager.get_labels(agent_id)
-            return process_action(action, branch.state, self._policy, self._audit_logger)
+            record = process_action(
+                action, branch.state, self._policy, self._audit_logger, in_branch=True
+            )
+            if record.policy_decision.decision == Decision.HOLD:
+                branch.held.append(deepcopy(action))
+            return record
 
-    def commit(self, branch_id: str, agent_id: str) -> None:
+    def commit(self, branch_id: str, agent_id: str) -> list[Action]:
         with self._lock:
             branch = self._owned_branch(branch_id, agent_id)
             if branch.status != BranchStatus.OPEN:
@@ -107,13 +111,25 @@ class FirewallService:
             branch.status = BranchStatus.COMMITTED
 
             if branch.parent_branch_id is None:
+                # Into the session: labels reach the agent, held actions are released.
                 state = self._session_manager.get_session(branch.session_id)
                 state.labels |= branch.state.labels
                 self._session_manager.add_labels(agent_id, branch.state.labels)
-            else:
-                parent = self._branches[branch.parent_branch_id]
-                parent.state.labels |= branch.state.labels
-                parent.status = BranchStatus.OPEN
+                released = [deepcopy(a) for a in branch.held]
+                branch.held.clear()
+                return released
+
+            # Into a parent branch: labels and held actions move up one level.
+            parent = self._branches[branch.parent_branch_id]
+            parent.state.labels |= branch.state.labels
+            parent.held.extend(branch.held)
+            branch.held.clear()
+            parent.status = BranchStatus.OPEN
+            return []
+
+    def held_actions(self, branch_id: str, agent_id: str) -> list[Action]:
+        with self._lock:
+            return [deepcopy(a) for a in self._owned_branch(branch_id, agent_id).held]
 
     def discard(self, branch_id: str, agent_id: str) -> None:
         with self._lock:
@@ -161,6 +177,7 @@ class FirewallService:
             self._discard_tree(child)
         if branch.status in (BranchStatus.OPEN, BranchStatus.FORKED):
             branch.status = BranchStatus.DISCARDED
+            branch.held.clear()
 
     def _remove_tree(self, branch_id: str) -> None:
         branch = self._branches.pop(branch_id)

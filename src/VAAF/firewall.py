@@ -6,7 +6,7 @@ from .validator import validate_policy, validate_tool_argument, validate_action
 from .audit import AuditLogger, create_audit_event, create_rejection_event
 
 
-def decide(action: Action, agentstate: AgentState, policy: dict) -> PolicyDecision:
+def decide(action: Action, agentstate: AgentState, policy: dict, *, in_branch: bool = False) -> PolicyDecision:
     if not validate_action(action):
         raise ValueError("Invalid action structure")
 
@@ -17,6 +17,8 @@ def decide(action: Action, agentstate: AgentState, policy: dict) -> PolicyDecisi
             return PolicyDecision(Decision.DENY, Decision_Reason.INVALID_ARGUMENTS)
         if not check_argument_rules(action, policy):
             return PolicyDecision(Decision.DENY, Decision_Reason.ARGUMENT_NOT_PERMITTED)
+        if in_branch and action.tool in policy["effectful_tools"]:
+            return PolicyDecision(Decision.HOLD, Decision_Reason.HELD_FOR_COMMIT)
 
     return policy_decision
 
@@ -26,7 +28,7 @@ def record_outcome(action: Action, agentstate: AgentState, policy: dict, status:
         agentstate.labels.add(SENSITIVE)
 
 
-def process_action(action: Action, agentstate: AgentState, policy: dict, audit_logger: AuditLogger | None = None) -> ActionRecord:
+def process_action(action: Action, agentstate: AgentState, policy: dict, audit_logger: AuditLogger | None = None, in_branch: bool = False) -> ActionRecord:
 
     sensitive_state_before = agentstate.has_accessed_sens_info
 
@@ -44,10 +46,14 @@ def process_action(action: Action, agentstate: AgentState, policy: dict, audit_l
 
         raise ValueError("Invalid action structure")
 
-    policy_decision = decide(action, agentstate, policy)
+    policy_decision = decide(action, agentstate, policy ,in_branch=in_branch)
 
     status = ExecutionStatus.NOT_EXECUTED
-    if policy_decision.decision == Decision.ALLOW:
+    if policy_decision.decision == Decision.HOLD:
+        status = ExecutionStatus.HELD
+
+
+    elif policy_decision.decision == Decision.ALLOW:
         try:
 
             execute_action(action)

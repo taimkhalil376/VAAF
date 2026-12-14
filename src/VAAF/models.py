@@ -6,6 +6,7 @@ class Decision(Enum):
     ALLOW = "ALLOW"
     DENY = "DENY"
     REQUIRE_APPROVAL = "REQUIRE_APPROVAL"
+    HOLD = "HOLD"
 
 class AuditStatus(Enum):
     NOT_ATTEMPTED = "NOT_ATTEMPTED"
@@ -22,6 +23,7 @@ class ExecutionStatus(Enum):
     NOT_EXECUTED = "NOT_EXECUTED"
     SUCCESS = "SUCCESS"
     FAILED = "FAILED"
+    HELD = "HELD"
 class Decision_Reason(Enum):
     BLOCKED_TOOL = "BLOCKED_TOOL"
     DEFAULT_DENY = "DEFAULT_DENY"
@@ -31,6 +33,7 @@ class Decision_Reason(Enum):
     ALLOWED_TOOL = "ALLOWED_TOOL"
     INVALID_ACTION_STRUCTURE = "INVALID_ACTION_STRUCTURE"
     ARGUMENT_NOT_PERMITTED = "ARGUMENT_NOT_PERMITTED"
+    HELD_FOR_COMMIT = "HELD_FOR_COMMIT"
 
 
 @dataclass(frozen=True)
@@ -100,6 +103,7 @@ class Branch:
     state: AgentState              # its own labels + history
     status: BranchStatus = BranchStatus.OPEN
     children: list[str] = field(default_factory=list)
+    held: list[Action] = field(default_factory=list)
 
 
 
