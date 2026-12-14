@@ -84,7 +84,22 @@ class AuditEvent:
     sensitive_state_before: bool
     sensitive_state_after: bool
 
+class BranchStatus(Enum):
+    OPEN = "OPEN"
+    FORKED = "FORKED"
+    COMMITTED = "COMMITTED"
+    DISCARDED = "DISCARDED"
 
+
+@dataclass
+class Branch:
+    branch_id: str
+    agent_id: str
+    session_id: str
+    parent_branch_id: str | None   # None = forked straight from the session
+    state: AgentState              # its own labels + history
+    status: BranchStatus = BranchStatus.OPEN
+    children: list[str] = field(default_factory=list)
 
 
 
