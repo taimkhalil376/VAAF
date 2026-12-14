@@ -90,7 +90,8 @@ def create_app(
             agent_id: str = Depends(authenticate)
     ) -> ActionResponse:
         try:
-            record = service.submit_action(session_id, Action(request.tool, request.arguments), agent_id)
+            with vaaf_errors():
+                record = service.submit_action(session_id, Action(request.tool, request.arguments), agent_id)
         except ValueError:
             raise HTTPException(status_code=422, detail="Malformed action structure")
         except SessionNotFound:
