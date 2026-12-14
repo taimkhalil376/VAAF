@@ -37,12 +37,12 @@ from src.VAAF.exception import (
     VAAFError,
 )
 from src.VAAF.models import (
+    SENSITIVE,
     Action,
     BranchStatus,
     Decision,
     Decision_Reason,
     ExecutionStatus,
-    SENSITIVE,
 )
 from src.VAAF.service import FirewallService
 

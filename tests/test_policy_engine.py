@@ -1,12 +1,14 @@
 import pytest
-from src.VAAF.models import AgentState, Decision, Action, ExecutionStatus, PolicyDecision, Decision_Reason
-from src.VAAF.policy_engine import evaluate_action
+
 from src.VAAF.firewall import process_action
-
-
-
-
-
+from src.VAAF.models import (
+    Action,
+    AgentState,
+    Decision,
+    Decision_Reason,
+    ExecutionStatus,
+)
+from src.VAAF.policy_engine import evaluate_action
 
 
 def test_allowed_action(policy, agent):

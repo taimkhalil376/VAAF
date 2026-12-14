@@ -1,4 +1,4 @@
-from .models import Action, HTTP_METHODS
+from .models import HTTP_METHODS, Action
 
 TOOLS = {}
 

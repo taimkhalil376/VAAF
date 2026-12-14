@@ -1,8 +1,14 @@
 import pytest
-from src.VAAF.models import Action, Decision, ExecutionStatus, ActionRecord, AgentState, Decision_Reason
+
+from src.VAAF import firewall
 from src.VAAF.firewall import process_action
-import src.VAAF.firewall as firewall
-from src.VAAF.policy_engine import evaluate_action
+from src.VAAF.models import (
+    Action,
+    AgentState,
+    Decision,
+    Decision_Reason,
+    ExecutionStatus,
+)
 
 
 def test_successful_sensitive_read(policy, agent):

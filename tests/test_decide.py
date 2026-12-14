@@ -18,15 +18,15 @@ import socket
 
 import pytest
 
-import src.VAAF.firewall as firewall
-from src.VAAF.firewall import decide, record_outcome, process_action
+from src.VAAF import firewall
+from src.VAAF.firewall import decide, process_action, record_outcome
 from src.VAAF.models import (
+    SENSITIVE,
     Action,
     AgentState,
     Decision,
     Decision_Reason,
     ExecutionStatus,
-    SENSITIVE,
 )
 
 EMAIL_RULES = {"send_email": {"recipient": {"allowed_domains": ["example.com"]}}}

@@ -11,10 +11,9 @@ Labels record facts about what an agent has been exposed to
 import pytest
 
 import src.VAAF.service as service_module
-from src.VAAF.models import Action, AgentState, SENSITIVE, UNTRUSTED
+from src.VAAF.models import SENSITIVE, UNTRUSTED, Action, AgentState
 from src.VAAF.service import FirewallService
 from src.VAAF.session_manager import SessionManager
-
 
 # --------------------------------------------------------------------------
 # AgentState

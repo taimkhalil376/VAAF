@@ -1,14 +1,13 @@
 import json
-import pytest
-
 from datetime import datetime, timedelta
 from uuid import UUID
 
-import src.VAAF.firewall as firewall
+import pytest
 
+from src.VAAF import firewall
 from src.VAAF.audit import AuditLogger
 from src.VAAF.firewall import process_action
-from src.VAAF.models import Action, ExecutionStatus, AuditStatus, Decision
+from src.VAAF.models import Action, AuditStatus, Decision, ExecutionStatus
 
 
 @pytest.fixture

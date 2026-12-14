@@ -1,17 +1,14 @@
-from uuid import uuid4
-from datetime import datetime, timezone
-from dataclasses import asdict
-
-
-
-from .models import AuditEvent, ActionRecord, AgentState, Decision_Reason, Decision, ExecutionStatus
 import json
+from dataclasses import asdict
+from datetime import UTC, datetime
+from uuid import uuid4
 
+from .models import ActionRecord, AgentState, AuditEvent, Decision, Decision_Reason, ExecutionStatus
 
 
 def create_audit_event(record: ActionRecord,agentstate: AgentState,sensitive_state_before: bool) -> AuditEvent:
     action_id: str = str(uuid4())
-    timestamp: str = datetime.now(timezone.utc).isoformat()
+    timestamp: str = datetime.now(UTC).isoformat()
     return AuditEvent(
         action_id=action_id,
         timestamp=timestamp,
@@ -29,7 +26,7 @@ def create_audit_event(record: ActionRecord,agentstate: AgentState,sensitive_sta
 
 def create_rejection_event(agentstate: AgentState, reason: Decision_Reason) -> AuditEvent:
     return AuditEvent(action_id=str(uuid4()),
-                      timestamp= datetime.now(timezone.utc).isoformat(),
+                      timestamp= datetime.now(UTC).isoformat(),
                       agent_id=agentstate.agent_id,
                       session_id=agentstate.session_id,
                       tool="UNKNOWN",

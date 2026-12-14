@@ -1,23 +1,21 @@
 import json
-import pytest
-
 from uuid import UUID
 
-import src.VAAF.service as service_module
-from src.VAAF.exception import SessionNotFound
+import pytest
 
-from src.VAAF.service import FirewallService
+import src.VAAF.firewall as firewall_module
+import src.VAAF.service as service_module
 from src.VAAF.audit import AuditLogger
+from src.VAAF.exception import SessionNotFound
 from src.VAAF.models import (
     Action,
     ActionRecord,
+    AuditStatus,
     Decision,
     Decision_Reason,
     ExecutionStatus,
-    AuditStatus
 )
-import src.VAAF.firewall as firewall_module
-
+from src.VAAF.service import FirewallService
 
 
 def sensitive_read():

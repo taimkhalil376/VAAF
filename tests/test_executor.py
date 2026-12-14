@@ -1,7 +1,7 @@
 import pytest
 
-from src.VAAF.models import Action
 from src.VAAF.executor import execute_action
+from src.VAAF.models import Action
 
 
 def test_successful_read():

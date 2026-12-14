@@ -1,4 +1,5 @@
 import pytest
+
 from src.VAAF.policy_engine import is_allowed_recipient
 
 ALLOWED = ["ourcompany.com"]

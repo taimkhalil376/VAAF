@@ -1,9 +1,8 @@
 
-from .models import AgentState, SENSITIVE
 from uuid import uuid4
+
 from .exception import SessionNotFound
-
-
+from .models import SENSITIVE, AgentState
 
 
 class SessionManager:
@@ -43,7 +42,7 @@ class SessionManager:
                           ) -> AgentState:
         current_agent_state = self.get_session(session_id)
         if not current_agent_state.agent_id == agent_id:
-            raise PermissionError(f"Session access denied!")
+            raise PermissionError("Session access denied!")
 
         return current_agent_state
 

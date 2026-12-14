@@ -3,9 +3,9 @@ import pytest
 from src.VAAF.models import Action
 from src.VAAF.validator import (
     validate_action,
-    validate_tool_argument,
+    validate_argument_rules,
     validate_policy,
-validate_argument_rules
+    validate_tool_argument,
 )
 
 

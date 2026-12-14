@@ -19,7 +19,6 @@ from fastapi.testclient import TestClient
 from src.VAAF.api import create_app
 from src.VAAF.service import FirewallService
 
-
 AGENT_A_TOKEN = "test-token-agent-a"
 AGENT_A_ID = "agent_a"
 

@@ -18,16 +18,16 @@ Decided:
 
 import pytest
 
-import src.VAAF.firewall as firewall
+from src.VAAF import firewall
 from src.VAAF.firewall import decide, process_action
 from src.VAAF.models import (
+    SENSITIVE,
     Action,
     AgentState,
     BranchStatus,
     Decision,
     Decision_Reason,
     ExecutionStatus,
-    SENSITIVE,
 )
 from src.VAAF.service import FirewallService
 from src.VAAF.validator import validate_policy

@@ -22,14 +22,14 @@ import uuid
 
 import pytest
 
-import src.VAAF.firewall as firewall
+from src.VAAF import firewall
 from src.VAAF.exception import (
     BranchAccessDeniedError,
     BranchStateError,
     DecisionNotFoundError,
     VAAFError,
 )
-from src.VAAF.models import Action, Decision, Decision_Reason, SENSITIVE, http_action
+from src.VAAF.models import SENSITIVE, Action, Decision, Decision_Reason, http_action
 from src.VAAF.service import FirewallService
 
 AGENT = "agent_a"

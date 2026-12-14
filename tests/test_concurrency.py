@@ -1,10 +1,10 @@
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event, Lock
 
-
+import src.VAAF.service as service_module
+from src.VAAF.models import Action, Decision, Decision_Reason, ExecutionStatus
 from src.VAAF.service import FirewallService
-from src.VAAF.models import Action, ExecutionStatus, Decision, Decision_Reason
-import src.VAAF.service  as service_module
+
 
 def test_concurrent_actions_are_serialized(policy, monkeypatch):
     service = FirewallService(policy)

@@ -19,12 +19,12 @@ import pytest
 
 from src.VAAF.firewall import decide, process_action
 from src.VAAF.models import (
+    SENSITIVE,
     Action,
     AgentState,
     Decision,
     Decision_Reason,
     ExecutionStatus,
-    SENSITIVE,
     http_action,
 )
 from src.VAAF.service import FirewallService

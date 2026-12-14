@@ -1,9 +1,10 @@
-import pytest
 from uuid import UUID
 
+import pytest
+
 from src.VAAF.exception import SessionNotFound
-from src.VAAF.session_manager import SessionManager
 from src.VAAF.models import AgentState
+from src.VAAF.session_manager import SessionManager
 
 
 @pytest.fixture
@@ -190,8 +191,7 @@ def test_sensitivity_persists_after_session_closure(manager):
 
     assert state.has_accessed_sens_info is True
 
-from src.VAAF.exception import SessionNotFound, VAAFError
-from src.VAAF.session_manager import SessionManager
+from src.VAAF.exception import VAAFError
 
 
 def test_unknown_session_raises_session_not_found():

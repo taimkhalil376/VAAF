@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 from enum import Enum
+
 from .hosts import is_plain_host
 
 
