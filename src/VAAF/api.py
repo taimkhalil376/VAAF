@@ -5,9 +5,23 @@ from fastapi.security import (
 )
 
 from .service import FirewallService
-from .schemas import SessionResponse, ActionRequest, ActionResponse
-from .models import Action
-from .exception import SessionNotFound
+from .schemas import SessionResponse, ActionRequest, ActionResponse, ForkResponse, ForkRequest, DecideResponse, \
+    DecideRequest, CommitResponse, ReleasedAction, BranchResponse, OutcomeRequest
+from .models import Action, http_action
+from .exception import SessionNotFound, BranchStateError, BranchAccessDeniedError, BranchNotFoundError, \
+    DecisionNotFoundError
+
+from contextlib import contextmanager
+@contextmanager
+def vaaf_errors():
+    try:
+        yield
+    except (SessionNotFound, BranchNotFoundError, DecisionNotFoundError):
+        raise HTTPException(status_code=404, detail="Not found") from None
+    except (BranchAccessDeniedError, PermissionError):
+        raise HTTPException(status_code=403, detail="Access denied") from None
+    except BranchStateError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
 
 
 def create_app(
@@ -86,9 +100,44 @@ def create_app(
 
         return ActionResponse(decision= record.policy_decision.decision, reason=record.policy_decision.reason, execution_status=record.executionstatus, audit_status= record.audit_status)
 
+    @app.post("/fork", response_model=ForkResponse, status_code=201)
+    def fork(request: ForkRequest, agent_id: str = Depends(authenticate)) -> ForkResponse:
+        with vaaf_errors():
+            branch_ids = service.fork(request.parent_id, agent_id, request.n)
+        return ForkResponse(branch_ids=branch_ids)
 
+    @app.post("/decide", response_model=DecideResponse)
+    def decide_endpoint(request: DecideRequest, agent_id: str = Depends(authenticate)) -> DecideResponse:
+        try:
+            action = http_action(request.method, request.host, request.path, request.body)
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Malformed HTTP request") from None
+        with vaaf_errors():
+            verdict, decision_id = service.decide_request(request.target_id, action, agent_id)
+        return DecideResponse(decision=verdict.decision, reason=verdict.reason, decision_id=decision_id)
 
+    @app.post("/decisions/{decision_id}/outcome", status_code=204)
+    def report_outcome(decision_id: str, request: OutcomeRequest, agent_id: str = Depends(authenticate)) -> None:
+        with vaaf_errors():
+            service.report_outcome(decision_id, agent_id, request.succeeded)
 
+    @app.post("/branches/{branch_id}/commit", response_model=CommitResponse)
+    def commit(branch_id: str, agent_id: str = Depends(authenticate)) -> CommitResponse:
+        with vaaf_errors():
+            released = service.commit(branch_id, agent_id)
+        return CommitResponse(released=[ReleasedAction(tool=a.tool, arguments=a.arguments) for a in released])
+
+    @app.post("/branches/{branch_id}/discard", status_code=204)
+    def discard(branch_id: str, agent_id: str = Depends(authenticate)) -> None:
+        with vaaf_errors():
+            service.discard(branch_id, agent_id)
+
+    @app.get("/branches/{branch_id}", response_model=BranchResponse)
+    def branch_info(branch_id: str, agent_id: str = Depends(authenticate)) -> BranchResponse:
+        with vaaf_errors():
+            status = service.branch_status(branch_id, agent_id)
+            labels = service.branch_labels(branch_id, agent_id)
+        return BranchResponse(status=status, labels=sorted(labels))
 
 
 
