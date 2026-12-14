@@ -1,7 +1,8 @@
-from .exception import BranchNotFoundError, BranchAccessDeniedError, BranchStateError
-from .models import Action, ActionRecord, Branch, BranchStatus, AgentState, Decision
+from .exception import BranchNotFoundError, BranchAccessDeniedError, BranchStateError, DecisionNotFoundError
+from .models import Action, ActionRecord, Branch, BranchStatus, AgentState, Decision, ExecutionStatus, PolicyDecision, \
+    Decision_Reason
 from .session_manager import SessionManager
-from .firewall import process_action
+from .firewall import process_action, record_outcome, decide
 from .audit import AuditLogger
 from .validator import validate_policy
 from copy import deepcopy
@@ -21,6 +22,7 @@ class FirewallService:
         self._lock = Lock()
         self._branches: dict[str,  Branch] = {}
         self._session_children: dict[str, list[str]] = {}
+        self._pending: dict[str, tuple[str, str, Action]] = {}
 
     def create_session(self, agent_id: str) ->str:
         with self._lock:
@@ -42,6 +44,7 @@ class FirewallService:
             self._session_manager.get_owned_session(session_id, agent_id)
             for child in self._session_children.pop(session_id, []):
                 self._remove_tree(child)
+            self._drop_pending(session_id)
             self._session_manager.close_session(session_id)
 
     def session_labels(self, session_id: str, agent_id:str, ) -> set[str]:
@@ -55,6 +58,9 @@ class FirewallService:
         with self._lock:
             if not isinstance(n, int) or isinstance(n, bool) or n < 1:
                 raise ValueError("n must be a positive integer")
+
+            if self._has_pending(parent_id):
+                raise BranchStateError("REPORT all outstanding outcomes before forking")
 
             if parent_id in self._branches:
                 parent = self._owned_branch(parent_id, agent_id)
@@ -104,6 +110,8 @@ class FirewallService:
             branch = self._owned_branch(branch_id, agent_id)
             if branch.status != BranchStatus.OPEN:
                 raise BranchStateError(f"Cannot commit a {branch.status.value} branch")
+            if self._has_pending(branch_id):
+                raise BranchStateError("Report all outstanding outcomes before commiting")
 
             for sibling in self._siblings_list(branch):
                 if sibling != branch_id:
@@ -150,6 +158,49 @@ class FirewallService:
         with self._lock:
             return self._owned_branch(branch_id, agent_id).status
 
+    def decide_request(self, target_id: str, action: Action, agent_id: str) -> tuple[PolicyDecision, str | None]:
+        """Decide for a session or branch without executing.
+        ALLOW -> decision_id (caller executes, then report_outcome). HOLD -> stored on the branch."""
+        with self._lock:
+            state, in_branch, branch = self._target_state(target_id, agent_id)
+            verdict = decide(action, state, self._policy, in_branch=in_branch)
+
+            if verdict.decision == Decision.HOLD:
+                branch.held.append(deepcopy(action))
+                state.recordHistory(ActionRecord(deepcopy(action), verdict, ExecutionStatus.HELD))
+                return verdict, None
+
+            if verdict.decision == Decision.ALLOW:
+                decision_id = str(uuid4())
+                self._pending[decision_id] = (agent_id, target_id, deepcopy(action))
+                return verdict, decision_id
+
+            state.recordHistory(ActionRecord(deepcopy(action), verdict, ExecutionStatus.NOT_EXECUTED))
+            return verdict, None
+
+    def report_outcome(self, decision_id: str, agent_id: str, succeeded: bool) -> None:
+        """Record what happened to an ALLOWed action. Each decision_id is accepted once."""
+        if not isinstance(succeeded, bool):
+            raise ValueError("succeeded must be a bool")
+        with self._lock:
+            pending = self._pending.get(decision_id)
+            if pending is None:
+                raise DecisionNotFoundError("Unknown or already reported decision")
+            owner, target_id, action = pending
+            if owner != agent_id:
+                raise BranchAccessDeniedError("Decision belongs to another agent")
+
+            state, in_branch, _ = self._target_state(target_id, agent_id)
+            del self._pending[decision_id]
+
+            status = ExecutionStatus.SUCCESS if succeeded else ExecutionStatus.FAILED
+            record_outcome(action, state, self._policy, status)
+            state.recordHistory(
+                ActionRecord(action, PolicyDecision(Decision.ALLOW, Decision_Reason.ALLOWED_TOOL), status)
+            )
+            if not in_branch:
+                self._session_manager.add_labels(agent_id, state.labels)
+
         # ---------------- helpers (call with the lock held) ----------------
 
     def _owned_branch(self, branch_id: str, agent_id: str) -> Branch:
@@ -178,9 +229,30 @@ class FirewallService:
         if branch.status in (BranchStatus.OPEN, BranchStatus.FORKED):
             branch.status = BranchStatus.DISCARDED
             branch.held.clear()
+            self._drop_pending(branch_id)
 
     def _remove_tree(self, branch_id: str) -> None:
+        self._drop_pending(branch_id)
         branch = self._branches.pop(branch_id)
         for child in branch.children:
             self._remove_tree(child)
+    def _has_pending(self, target_id: str) -> bool:
+        return any(target == target_id for _, target, _ in self._pending.values())
 
+    def _drop_pending(self, target_id: str) -> None:
+        for decision_id in [d for d, (_, target, _) in self._pending.items() if target == target_id]:
+            del self._pending[decision_id]
+
+    def _target_state(self, target_id: str, agent_id: str):
+        """Resolve a session or branch id to (state, in_branch, branch); enforce ownership and state."""
+        if target_id in self._branches:
+            branch = self._owned_branch(target_id, agent_id)
+            if branch.status != BranchStatus.OPEN:
+                raise BranchStateError(f"Cannot act on a {branch.status.value} branch")
+            branch.state.labels |= self._session_manager.get_labels(agent_id)
+            return branch.state, True, branch
+        state = self._session_manager.get_owned_session(target_id, agent_id)
+        if self._open_children(self._session_children.get(target_id, [])):
+            raise BranchStateError("Session is forked; act on a branch")
+        state.labels |= self._session_manager.get_labels(agent_id)
+        return state, False, None

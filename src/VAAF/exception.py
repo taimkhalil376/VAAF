@@ -15,3 +15,10 @@ class BranchAccessDeniedError(VAAFError):
 
 class BranchStateError(VAAFError):
     """Raised when an operation is not allowed in the branch's (or session's) current state."""
+
+
+
+
+
+class DecisionNotFoundError(VAAFError):
+    """Raised when an outcome is reported for an unknown or already-reported decision."""
