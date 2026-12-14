@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 from enum import Enum
+from .hosts import is_plain_host
 
 
 class Decision(Enum):
@@ -105,8 +106,18 @@ class Branch:
     children: list[str] = field(default_factory=list)
     held: list[Action] = field(default_factory=list)
 
+HTTP_METHODS = ("get", "head", "post", "put", "patch", "delete")
 
-
+def http_action(method: str, host: str, path: str, body: str = "") -> Action:
+    if not isinstance(method, str) or method.lower() not in HTTP_METHODS:
+        raise ValueError("Unsupported HTTP method")
+    if not is_plain_host(host):
+        raise ValueError("Invalid host")
+    if not isinstance(path, str) or not path.startswith("/") or any(ch.isspace() for ch in path):
+        raise ValueError("Invalid path")
+    if not isinstance(body, str):
+        raise ValueError("Bodu must be a string")
+    return Action(f"http.{method.lower()}", {"host": host.lower(), "path": path, "body": body})
 
 
 if __name__ == '__main__':

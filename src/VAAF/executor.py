@@ -1,4 +1,4 @@
-from .models import Action
+from .models import Action, HTTP_METHODS
 
 TOOLS = {}
 
@@ -42,5 +42,10 @@ def execute_action(action: Action):
     func = TOOLS[action.tool]
     return func(**action.arguments)
 
+def _http_not_executed_here(host: str, path: str, body: str = "") -> str:
+    raise ValueError("HTTP actions are executed by the proxy, not by VAAF")
 
+
+for _method in HTTP_METHODS:
+    register(f"http.{_method}")(_http_not_executed_here)
 

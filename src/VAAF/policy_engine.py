@@ -4,6 +4,7 @@ from pathlib import Path
 
 
 from .models import *
+from .hosts import is_plain_host
 
 
 #hard limiter for actions the agent is not supposed to do or is freely allowed to do.
@@ -76,17 +77,26 @@ def is_allowed_recipient(recipient: str, allowed_domains: list[str]) -> bool:
         return False
     return domain in allowed_domains_lower
 
+def is_allowed_host(host: str, allowed_hosts: list[str]) -> bool:
+    if not is_plain_host(host):
+        return False
+    return host.lower() in [h.lower() for h in allowed_hosts]
+
 def check_argument_rules(action: Action, policy: dict) -> bool:
     tool_rules = policy["argument_rules"].get(action.tool)
     if tool_rules is None:
         return True
-
     for arg_name, rule in tool_rules.items():
         value = action.arguments.get(arg_name)
         if not isinstance(value, str):
             return False
-
-        if not is_allowed_recipient(value, rule["allowed_domains"]):
+        if "allowed_domains" in rule:
+            if not is_allowed_recipient(value, rule["allowed_domains"]):
+                return False
+        elif "allowed_hosts" in rule:
+            if not is_allowed_host(value, rule["allowed_hosts"]):
+                return False
+        else:
             return False
     return True
 

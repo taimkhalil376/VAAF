@@ -4,6 +4,7 @@ import inspect
 
 from .models import Action
 from .executor import TOOLS
+from .hosts import is_plain_host
 
 
 def validate_action(action: Action) -> bool:
@@ -110,22 +111,20 @@ def validate_argument_rules(rules, policy) -> bool:
         if not isinstance(arg_rules, dict):
             return False
         for arg_name, rule in arg_rules.items():
-            if not isinstance(rule, dict):
+            if not isinstance(rule, dict) or len(rule) != 1:
                 return False
-            if rule.keys() !={"allowed_domains"}:
+            (rule_type, values), = rule.items()
+            if rule_type not in ("allowed_domains", "allowed_hosts"):
                 return False
-            if rule["allowed_domains"] is  None:
+            if not isinstance(values, list) or not values:
                 return False
-            domains = rule["allowed_domains"]
-            if not isinstance(domains, list) or not domains:
-                return False
-
-            for domain in domains:
-                if not isinstance(domain, str) or domain == "":
+            for value in values:
+                if not isinstance(value, str) or not value.strip():
                     return False
-                if domain.count("@"):
+                if rule_type == "allowed_domains" and "@" in value:
                     return False
-
+                if rule_type == "allowed_hosts" and not is_plain_host(value):
+                    return False
     return True
 
 
