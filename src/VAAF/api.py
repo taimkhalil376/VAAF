@@ -93,11 +93,8 @@ def create_app(
             with vaaf_errors():
                 record = service.submit_action(session_id, Action(request.tool, request.arguments), agent_id)
         except ValueError:
-            raise HTTPException(status_code=422, detail="Malformed action structure")
-        except SessionNotFound:
-            raise HTTPException(status_code=404, detail="Unknown session")
-        except PermissionError:
-            raise HTTPException(status_code=403, detail="Forbidden Access")
+            raise HTTPException(status_code=422, detail="Malformed action structure") from None
+
 
         return ActionResponse(decision= record.policy_decision.decision, reason=record.policy_decision.reason, execution_status=record.executionstatus, audit_status= record.audit_status)
 
