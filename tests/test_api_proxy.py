@@ -407,3 +407,15 @@ def test_five_branches_open_an_issue_exactly_one_is_released(client):
     }]
     for loser in ids[:2] + ids[3:]:
         assert client.get(f"/branches/{loser}", headers=auth()).json()["status"] == "DISCARDED"
+
+def test_tool_action_on_forked_session_is_409_not_500(client):
+    session = new_session(client)
+    branches(client, session, 2)
+
+    response = client.post(
+        f"/sessions/{session}/actions",
+        json={"tool": "read_file", "arguments": {"path": "public.txt"}},
+        headers=auth(),
+    )
+
+    assert response.status_code == 409
