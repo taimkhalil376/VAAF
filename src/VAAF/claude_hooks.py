@@ -2,8 +2,8 @@
 
 Claude Code can POST every hook event (PreToolUse, PostToolUse, SubagentStart, ...)
 to an HTTP endpoint. This module turns such an event into a short metadata record
-and appends it to a JSONL file. It never decides anything: the endpoint always
-answers with an empty 2xx, so Claude Code continues with its normal permission flow.
+and appends it to a JSONL file. It never decides anything itself; blocking is done
+by claude_firewall.py, and its verdict is added to the record.
 
 What is kept: who acted (session, agent id, agent type), which tool, what it was
 aimed at (file path, URL, command), which helper agent was started, and whether
@@ -105,8 +105,10 @@ class HookLog:
         self.path = path
         self._lock = Lock()
 
-    def record(self, payload: dict, received_by: str) -> dict:
+    def record(self, payload: dict, received_by: str, verdict: str | None = None) -> dict:
         record = summarize_event(payload)
+        if verdict is not None:
+            record["verdict"] = verdict
         record["received_at"] = datetime.now(UTC).isoformat()
         record["received_by"] = received_by
         line = json.dumps(record, sort_keys=True)

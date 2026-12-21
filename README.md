@@ -79,20 +79,42 @@ The demo runs two scenarios against `policies/default.json`:
 
 Request bodies and error codes are listed in [the architecture doc](docs/architecture.md#http-create_appservice-api_keys).
 
-# Connecting to Claude Code (log-only)
-VAAF can receive Claude Code's hook events over HTTP and log them, without blocking anything yet. This shows which agent and which helper did what.
+# Connecting to Claude Code
+VAAF receives Claude Code's hook events over HTTP. It tracks every agent in a session (the main agent and its helpers) and blocks an agent from sending data out once it has seen something sensitive, directly or through another agent.
 
 ```bash
 python -m pip install -e ".[server]"
 export VAAF_HOOK_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
-python -m examples.claude_code.serve
+python -m examples.claude_code.serve --enforce      # leave out --enforce to log only
 ```
 
-Copy `examples/claude_code/settings.json` to `.claude/settings.json` in a **test project with fake secrets only**, and start Claude Code from a shell where `VAAF_HOOK_TOKEN` is set. Each event becomes one line in `vaaf_hook_events.jsonl`.
+In a **test project with fake secrets only**, copy `examples/claude_code/settings_enforce.json` (or `settings.json` for log only) to `.claude/settings.json`, then start Claude Code from a shell where `VAAF_HOOK_TOKEN` is set. `onFailure: "block"` needs Claude Code 2.1.295 or later; without it, tool calls go ahead when VAAF is unreachable.
 
-The log keeps the session, agent id and type, tool, target (file path, URL or command), outcome, and the id of any helper an agent started. It drops file contents, tool output, prompts and helpers' final messages. Bash commands are kept, truncated to 500 characters.
+Print who started whom, and what was blocked:
 
-The endpoint always answers with an empty `204`, so Claude Code continues with its normal permission flow. If VAAF is not running, tool calls go ahead.
+```bash
+python -m examples.claude_code.agent_tree vaaf_hook_events.jsonl
+```
+
+### How labels move
+An agent becomes **sensitive** when it reads a file matching `sensitive_paths` in `policies/claude_code.json`, or a file a sensitive agent wrote. The label then moves:
+
+| From | To | When |
+|---|---|---|
+| Parent | Helper | The helper starts |
+| Helper | Parent | The helper finishes, hands back, or its Agent call returns |
+| Sender | Recipient | `SendMessage` (everyone in the session if the recipient is unclear) |
+| Agent | File | A sensitive agent writes the file |
+
+A sensitive agent may not use `WebFetch`, `WebSearch`, MCP tools, unknown tools, or Bash beyond plain allowed commands (`git status`, `pytest`, ...). A single Bash command that reads a secret is denied too. VAAF only ever answers deny (or ask, if `decision` is `"ask"`) or nothing: it never auto-allows, so Claude Code's own permission checks still apply.
+
+While a helper runs, its parent may not be known yet. VAAF then links it to every agent with an Agent call in flight in that session (same agent type first). This can over-block, but never loses a label.
+
+### Limits
+- Labels are in memory. After restarting VAAF, restart the Claude Code session.
+- Sensitivity comes from file paths, not content. Grep over a whole folder, renamed or obfuscated paths, and secrets from other sources are not detected.
+- Bash is not a security boundary. Use Claude Code's sandbox as a second layer.
+- Only one label (`sensitive`) is used so far.
 
 # Policy
 Policies are JSON. Unlisted tools are denied. An excerpt from `policies/default.json`:
