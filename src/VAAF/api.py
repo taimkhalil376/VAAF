@@ -1,8 +1,10 @@
 from contextlib import contextmanager
+from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Body, Depends, FastAPI, HTTPException, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from .claude_hooks import HookLog
 from .exception import (
     BranchAccessDeniedError,
     BranchNotFoundError,
@@ -41,7 +43,8 @@ def vaaf_errors():
 
 def create_app(
     service: FirewallService,
-    api_keys: dict[str, str]
+    api_keys: dict[str, str],
+    hook_log: HookLog | None = None,
 ) -> FastAPI:
 
     app = FastAPI(title="VAAF")
@@ -151,6 +154,20 @@ def create_app(
             status = service.branch_status(branch_id, agent_id)
             labels = service.branch_labels(branch_id, agent_id)
         return BranchResponse(status=status, labels=sorted(labels))
+
+    if hook_log is not None:
+        @app.post("/hooks/claude", status_code=204)
+        def claude_hook(
+            payload: dict[str, Any] = Body(...),
+            principal: str = Depends(authenticate),
+        ) -> Response:
+            """Log-only: record the event, never block. An empty 2xx lets Claude Code
+            continue with its normal permission flow."""
+            try:
+                hook_log.record(payload, received_by=principal)
+            except ValueError:
+                raise HTTPException(status_code=422, detail="Not a hook event") from None
+            return Response(status_code=204)
 
 
 

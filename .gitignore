@@ -33,3 +33,4 @@ htmlcov/
 Thumbs.db
 # Audit logs
 *.jsonl
+vaaf_hook_events.jsonl

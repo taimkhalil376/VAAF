@@ -1,0 +1,89 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "http",
+            "url": "http://127.0.0.1:8765/hooks/claude",
+            "timeout": 5,
+            "headers": {
+              "Authorization": "Bearer $VAAF_HOOK_TOKEN"
+            },
+            "allowedEnvVars": [
+              "VAAF_HOOK_TOKEN"
+            ]
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "http",
+            "url": "http://127.0.0.1:8765/hooks/claude",
+            "timeout": 5,
+            "headers": {
+              "Authorization": "Bearer $VAAF_HOOK_TOKEN"
+            },
+            "allowedEnvVars": [
+              "VAAF_HOOK_TOKEN"
+            ]
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "hooks": [
+          {
+            "type": "http",
+            "url": "http://127.0.0.1:8765/hooks/claude",
+            "timeout": 5,
+            "headers": {
+              "Authorization": "Bearer $VAAF_HOOK_TOKEN"
+            },
+            "allowedEnvVars": [
+              "VAAF_HOOK_TOKEN"
+            ]
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "http",
+            "url": "http://127.0.0.1:8765/hooks/claude",
+            "timeout": 5,
+            "headers": {
+              "Authorization": "Bearer $VAAF_HOOK_TOKEN"
+            },
+            "allowedEnvVars": [
+              "VAAF_HOOK_TOKEN"
+            ]
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "http",
+            "url": "http://127.0.0.1:8765/hooks/claude",
+            "timeout": 5,
+            "headers": {
+              "Authorization": "Bearer $VAAF_HOOK_TOKEN"
+            },
+            "allowedEnvVars": [
+              "VAAF_HOOK_TOKEN"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

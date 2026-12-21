@@ -79,6 +79,21 @@ The demo runs two scenarios against `policies/default.json`:
 
 Request bodies and error codes are listed in [the architecture doc](docs/architecture.md#http-create_appservice-api_keys).
 
+# Connecting to Claude Code (log-only)
+VAAF can receive Claude Code's hook events over HTTP and log them, without blocking anything yet. This shows which agent and which helper did what.
+
+```bash
+python -m pip install -e ".[server]"
+export VAAF_HOOK_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+python -m examples.claude_code.serve
+```
+
+Copy `examples/claude_code/settings.json` to `.claude/settings.json` in a **test project with fake secrets only**, and start Claude Code from a shell where `VAAF_HOOK_TOKEN` is set. Each event becomes one line in `vaaf_hook_events.jsonl`.
+
+The log keeps the session, agent id and type, tool, target (file path, URL or command), outcome, and the id of any helper an agent started. It drops file contents, tool output, prompts and helpers' final messages. Bash commands are kept, truncated to 500 characters.
+
+The endpoint always answers with an empty `204`, so Claude Code continues with its normal permission flow. If VAAF is not running, tool calls go ahead.
+
 # Policy
 Policies are JSON. Unlisted tools are denied. An excerpt from `policies/default.json`:
 
