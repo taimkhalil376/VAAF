@@ -125,7 +125,7 @@ A successfully reads a classified sensitive file, but the JSONL write raises an 
 - **Information flow:** exact matching of top-level argument values is a limited classification mechanism. Aliases, transformed data, tool outputs, indirect channels, agent-to-agent transfer and sensitive data received outside VAAF are not tracked. A real tool may disclose information before a failure is reported.
 - **Audit integrity:** append logging is not a tamper-evident ledger, not guaranteed durable, and not atomically coupled to execution. Ownership failures, invalid policy configurations and session lifecycle operations are not covered by current action logging. Audit paths and access permissions must be controlled by trusted configuration.
 - **Availability and retention:** session/history size, sensitive identity retention, logging volume, timeouts and resource consumption have no implemented limits. Monotonic sensitivity can cause long-lived restrictions for an agent; a future reset mechanism would require a separately defined trusted lifecycle and proof that the relevant sensitive context is no longer available.
-- **Formal assurance:** regression tests do not constitute a proof. No automated policy verifier or runtime equivalence proof has been implemented.
+- **Formal assurance:** regression tests do not constitute a proof. The Claude Code team firewall is checked exhaustively for small teams ([Verification](verification.md)). P1–P7 of the service described here are not verified yet.
 
 ## 8. Next security work
 

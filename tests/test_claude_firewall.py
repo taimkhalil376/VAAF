@@ -55,8 +55,8 @@ def pre(tool, tool_input, agent=None, tool_use_id="tu", session=S, agent_type=No
             "tool_input": tool_input, "tool_use_id": tool_use_id}
 
 
-def spawn(tool_use_id, agent=None, subagent_type="general-purpose", session=S):
-    return pre("Agent", {"prompt": "do it", "description": "d", "subagent_type": subagent_type},
+def spawn(tool_use_id, agent=None, subagent_type="general-purpose", session=S, **options):
+    return pre("Agent", {"prompt": "do it", "description": "d", "subagent_type": subagent_type, **options},
                agent, tool_use_id, session)
 
 
@@ -440,15 +440,32 @@ def test_same_file_name_in_another_folder_stays_clean(fw):
 
 def test_send_message_to_a_named_teammate(fw):
     run(fw, spawn("t1", subagent_type="researcher"), start("r", "researcher"),
-        spawn("t2", subagent_type="writer"), start("w", "writer"),
+        spawn("t2", subagent_type="general-purpose", name="writer"), start("w"),
         read(ENV, "r"), pre("SendMessage", {"to": "writer", "message": "x"}, "r", agent_type="researcher"))
     assert fw.handle(fetch("w")).decision == "deny"
 
 
-def test_send_message_to_an_unknown_recipient_labels_everyone(fw):
-    run(fw, spawn("t1"), start("a1"), spawn("t2"), start("a2"),
-        read(ENV, "a1"), pre("SendMessage", {"message": "x"}, "a1"))
-    assert fw.handle(fetch("a2")).decision == "deny"
+def test_sensitive_agent_cannot_message_someone_unknown(fw):
+    """The recipient could be another session, even on another machine."""
+    message = pre("SendMessage", {"to": "other-session", "message": "x"}, "a1")
+    run(fw, spawn("t1"), start("a1"))
+    assert fw.handle(message).decision == "pass"
+    fw.handle(read(ENV, "a1"))
+    verdict = fw.handle(message)
+    assert verdict.decision == "deny" and "outside this session" in verdict.reason
+
+
+def test_remote_helper_is_denied_when_sensitive(fw):
+    assert fw.handle(spawn("t1", isolation="remote")).decision == "pass"
+    fw.handle(read(ENV))
+    assert run(fw, spawn("t2", isolation="remote"), spawn("t3", isolation="worktree")) == ["deny", "pass"]
+
+
+def test_reading_a_sensitive_agents_transcript(fw):
+    run(fw, spawn("t1"), start("a82545d15ce0a5577"), read(ENV, "a82545d15ce0a5577"))
+    assert fw.handle(fetch()).decision == "pass"
+    run(fw, read("C:\\Temp\\claude\\tasks\\a82545d15ce0a5577.output"))
+    assert fw.handle(fetch()).decision == "deny"
 
 
 def test_sessions_are_isolated(fw):

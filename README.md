@@ -18,7 +18,7 @@ The AI proposes actions. The firewall determines whether execution is authorized
 
 Every verdict comes from a pure function, `decide(action, state, policy)`: no execution, no I/O, no clock, and the same inputs always give the same verdict. Security state is a set of sticky **labels** (for example `sensitive`) that VAAF keeps outside the agent. A session can be **forked** into branches. Inside a branch, effectful actions are **held** instead of executed, and only the committed branch's held actions are released.
 
-Details: [System Architecture](docs/architecture.md) · [Threat Model](docs/threat_model.md)
+Details: [System Architecture](docs/architecture.md) · [Threat Model](docs/threat_model.md) · [Verification](docs/verification.md)
 
 # Status
 **v1** (experimental research prototype, not a production security product):
@@ -103,12 +103,22 @@ An agent becomes **sensitive** when it reads a file matching `sensitive_paths` i
 |---|---|---|
 | Parent | Helper | The helper starts |
 | Helper | Parent | The helper finishes, hands back, or its Agent call returns |
-| Sender | Recipient | `SendMessage` (everyone in the session if the recipient is unclear) |
-| Agent | File | A sensitive agent writes the file |
+| Sender | Recipient | `SendMessage` to an agent in the same session. A finished helper's answer goes back to the sender |
+| Agent | File or task list | A sensitive agent writes it. Readers become sensitive too |
+| Agent | Reader of its transcript | Another agent reads its output file |
 
-A sensitive agent may not use `WebFetch`, `WebSearch`, MCP tools, unknown tools, or Bash and PowerShell beyond plain allowed commands (`git status`, `ls`, ...). A single shell command that reads a secret is denied too. Test runners such as `pytest` are not allowed by default, because a sensitive agent could write a test that sends data out and then run it; add them to `bash_allowed_when_sensitive` only if you accept that. VAAF only ever answers deny (or ask, if `decision` is `"ask"`) or nothing: it never auto-allows, so Claude Code's own permission checks still apply.
+A sensitive agent may not use `WebFetch`, `WebSearch`, MCP tools, unknown tools, remote helpers, `SendMessage` to anyone outside its session, or Bash and PowerShell beyond plain allowed commands (`git status`, `ls`, ...). A single shell command that reads a secret is denied too. Test runners such as `pytest` are not allowed by default, because a sensitive agent could write a test that sends data out and then run it; add them to `bash_allowed_when_sensitive` only if you accept that. VAAF only ever answers deny (or ask, if `decision` is `"ask"`) or nothing: it never auto-allows, so Claude Code's own permission checks still apply.
 
-While a helper runs, its parent may not be known yet. VAAF then links it to every agent with an Agent call in flight in that session (same agent type first). This can over-block, but never loses a label.
+While a helper runs, its parent may not be known yet. VAAF then links it to every agent in that session that could have started it. This can over-block, but never loses a label.
+
+### Verification
+A model checker runs the real firewall against every possible order of events for a small team and looks for an agent that knows a secret and may still send it out:
+
+```bash
+python -m verification.model_check
+```
+
+On its first run it found six attacks that the tests had missed; they are fixed. [What is verified, and what is not](docs/verification.md) lists the properties, team sizes and assumptions.
 
 ### Testing against real Claude Code
 `tests/test_real_claude_code.py` runs the real program, its real hooks and a real VAAF server in a throwaway project. A local script replaces the model, so it needs no login and nothing leaves the machine. It is skipped unless `VAAF_CLAUDE_BIN` is set:
