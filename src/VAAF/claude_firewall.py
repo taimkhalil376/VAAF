@@ -23,13 +23,16 @@ All state is in memory. Restarting VAAF forgets every label, so restart the
 Claude Code session too.
 """
 
+import posixpath
 from copy import deepcopy
 from dataclasses import dataclass, field
 from threading import Lock
 
 from .claude_policy import (
+    COMMAND_TOOLS,
     SPAWN_TOOLS,
     is_sensitive_path,
+    location_is_uncertain,
     normalize_path,
     read_paths,
     restriction_for_sensitive,
@@ -134,12 +137,15 @@ class ClaudeTeamFirewall:
             raise ValueError("Missing tool_name")
         if not isinstance(tool_input, dict):
             tool_input = {}
+        cwd = payload.get("cwd")
+        if not isinstance(cwd, str) or not cwd.strip():
+            cwd = None
 
         # 1. Would this call expose sensitive data? Label first, so a crash or a
         #    lost PostToolUse can never leave the agent unlabelled. Because the
-        #    label applies before step 2, a single Bash command that both reads a
+        #    label applies before step 2, a single shell command that both reads a
         #    secret and sends it (cat .env | curl ...) is denied too.
-        for source in self._exposed_sources(tool, tool_input):
+        for source in self._exposed_sources(tool, tool_input, cwd):
             self._add(agent, SENSITIVE, f"read {source}")
 
         # 2. Is the agent allowed to use this tool with its labels?
@@ -163,7 +169,7 @@ class ClaudeTeamFirewall:
 
         if agent.labels:
             for path in write_paths(tool, tool_input):
-                self._file_labels.setdefault(normalize_path(path), set()).update(agent.labels)
+                self._file_labels.setdefault(normalize_path(path, cwd), set()).update(agent.labels)
         return PASS
 
     def _post_tool(self, session: str, agent: TeamAgent, payload: dict, failed: bool) -> None:
@@ -237,12 +243,20 @@ class ClaudeTeamFirewall:
         for recipient in recipients or in_session:  # unknown recipient: everyone
             self._copy_labels(sender, recipient, "received a message from a sensitive agent")
 
-    def _exposed_sources(self, tool: str, tool_input: dict) -> list[str]:
+    def _exposed_sources(self, tool: str, tool_input: dict, cwd: str | None) -> list[str]:
+        # When a shell path cannot be resolved, compare file names only. This can
+        # over-label, but it never loses a label.
+        names = set()
+        if tool in COMMAND_TOOLS and (cwd is None or location_is_uncertain(tool_input.get("command"))):
+            names = {posixpath.basename(p) for p, labels in self._file_labels.items() if SENSITIVE in labels}
         sources = []
         for path in read_paths(tool, tool_input):
             if is_sensitive_path(path, self._policy):
                 sources.append(path)
-            elif SENSITIVE in self._file_labels.get(normalize_path(path), set()):
+            elif (
+                SENSITIVE in self._file_labels.get(normalize_path(path, cwd), set())
+                or posixpath.basename(normalize_path(path)) in names
+            ):
                 sources.append(f"{path} (written by a sensitive agent)")
         return sources
 

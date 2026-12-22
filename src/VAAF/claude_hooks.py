@@ -8,7 +8,7 @@ by claude_firewall.py, and its verdict is added to the record.
 What is kept: who acted (session, agent id, agent type), which tool, what it was
 aimed at (file path, URL, command), which helper agent was started, and whether
 the tool succeeded. What is dropped: file contents, tool output, prompts, the
-helper's final message and error text. Bash commands are kept (truncated),
+helper's final message and error text. Shell commands are kept (truncated),
 because they are needed to see leaks, so only use this with fake secrets.
 """
 
@@ -29,6 +29,8 @@ TARGET_FIELDS = {
     "Glob": ("pattern", "path"),
     "Grep": ("pattern", "path"),
     "Bash": ("command",),
+    "PowerShell": ("command",),
+    "Monitor": ("command",),
     "WebFetch": ("url",),
     "WebSearch": ("query",),
     "Agent": ("subagent_type", "description"),

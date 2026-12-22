@@ -11,7 +11,7 @@
     "AskUserQuestion", "EnterPlanMode", "ExitPlanMode"
   ],
   "bash_allowed_when_sensitive": [
-    "ls", "pwd", "git status", "git diff", "git log", "pytest", "python -m pytest"
+    "ls", "pwd", "git status", "git diff", "git log"
   ],
   "mcp_allowed_when_sensitive": [],
   "decision": "deny"

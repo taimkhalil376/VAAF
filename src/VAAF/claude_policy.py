@@ -27,6 +27,10 @@ WRITE_PATH_FIELDS = {
     "NotebookEdit": ("notebook_path",),
 }
 SPAWN_TOOLS = ("Agent", "Task")
+SHELL_TOOLS = ("Bash", "PowerShell")
+# Tools whose "command" is run by a shell. Monitor is not in SHELL_TOOLS because
+# it can also open a WebSocket, so a sensitive agent may not use it at all.
+COMMAND_TOOLS = (*SHELL_TOOLS, "Monitor")
 
 # A command containing any of these could chain, redirect or substitute,
 # so it is never treated as one of the allowed commands.
@@ -49,8 +53,19 @@ def validate_claude_policy(policy: dict) -> bool:
     return set(policy["egress_tools"]).isdisjoint(policy["local_tools"])
 
 
-def normalize_path(path: str) -> str:
-    path = path.replace("\\", "/")
+_WINDOWS_DRIVE = re.compile(r"[A-Za-z]:")
+_POSIX_DRIVE = re.compile(r"^/(?:mnt/|cygdrive/)?([A-Za-z])(?=/|$)")
+
+
+def normalize_path(path: str, cwd: str | None = None) -> str:
+    """One spelling per file: `C:\\p\\a.txt`, `/c/p/a.txt` (Git Bash), `/mnt/c/p/a.txt`
+    (WSL) and, with cwd `C:\\p`, `a.txt` all become `c:/p/a.txt`."""
+    path = _POSIX_DRIVE.sub(r"\1:", path.replace("\\", "/"))
+    if cwd and not _WINDOWS_DRIVE.match(path):
+        if not path.startswith("/"):
+            path = posixpath.join(normalize_path(cwd), path)
+        elif _WINDOWS_DRIVE.match(cwd) and not path.startswith("//"):
+            path = cwd[:2] + path  # `\p\a.txt` is relative to the current drive
     return posixpath.normpath(path).lower()
 
 
@@ -78,8 +93,8 @@ def paths_in(tool: str, tool_input: dict, fields: dict) -> list[str]:
 
 def read_paths(tool: str, tool_input: dict) -> list[str]:
     """Paths whose contents this call shows to the agent."""
-    if tool == "Bash":
-        return bash_tokens(tool_input.get("command"))
+    if tool in COMMAND_TOOLS:
+        return shell_words(tool_input.get("command"))
     return paths_in(tool, tool_input, READ_PATH_FIELDS)
 
 
@@ -87,15 +102,39 @@ def write_paths(tool: str, tool_input: dict) -> list[str]:
     return paths_in(tool, tool_input, WRITE_PATH_FIELDS)
 
 
-_BASH_SPLIT = re.compile(r"[\s;&|<>$`(){}'\"=,]+")
+# PowerShell also accepts typographic quotes (\u2018 \u2019 \u201c \u201d).
+_SHELL_SPLIT = re.compile(r"[\s;&|<>$`(){}'\"=,\u2018\u2019\u201c\u201d]+")
 
 
-def bash_tokens(command) -> list[str]:
-    """Every word of a command, split on spaces and shell punctuation, so that
-    `cat<.env` and `$(cat .env)` still expose `.env`. Obfuscated names are missed."""
+def shell_words(command) -> list[str]:
+    """Every word of a Bash or PowerShell command that could name a file.
+
+    Splits on spaces and shell punctuation, so `cat<.env` and `$(cat .env)` expose
+    `.env`. A path can also be glued to other text (`@.env`, `-T.env`,
+    `HEAD:.env`, `.env*`), so those parts are returned as well as the whole word.
+    Obfuscated names are missed."""
     if not isinstance(command, str):
         return []
-    return [piece for piece in _BASH_SPLIT.split(command) if piece]
+    words = []
+    for piece in _SHELL_SPLIT.split(command):
+        words.append(piece)
+        words.extend(re.split("[@:]", piece))
+        if piece.startswith("-"):
+            words.append(piece[2:])
+        words.append(piece.rstrip("*?"))
+    return [word for word in dict.fromkeys(words) if word]
+
+
+_UNCERTAIN_LOCATION = re.compile(
+    r"[$~%]|(?<![\w.-])(?:cd|chdir|sl|pushd|popd|(?:set|push|pop)-location)\b|(?<!\w)-C\b",
+    re.IGNORECASE,
+)
+
+
+def location_is_uncertain(command) -> bool:
+    """True if a command changes directory or uses variables or `~`, so its paths
+    cannot be resolved from the working directory alone."""
+    return isinstance(command, str) and _UNCERTAIN_LOCATION.search(command) is not None
 
 
 def is_allowed_bash(command, policy: dict) -> bool:
@@ -123,10 +162,10 @@ def restriction_for_sensitive(tool: str, tool_input: dict, policy: dict) -> str 
         if tool in policy["mcp_allowed_when_sensitive"]:
             return None
         return f"MCP tool {tool} can send data to an outside service"
-    if tool == "Bash":
+    if tool in SHELL_TOOLS:
         if is_allowed_bash(tool_input.get("command"), policy):
             return None
-        return "Bash commands could send data out (only plain allowed commands are permitted)"
+        return f"{tool} commands could send data out (only plain allowed commands are permitted)"
     if tool in policy["local_tools"]:
         return None
     return f"{tool} is not a known local tool"

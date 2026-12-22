@@ -106,14 +106,14 @@ An agent becomes **sensitive** when it reads a file matching `sensitive_paths` i
 | Sender | Recipient | `SendMessage` (everyone in the session if the recipient is unclear) |
 | Agent | File | A sensitive agent writes the file |
 
-A sensitive agent may not use `WebFetch`, `WebSearch`, MCP tools, unknown tools, or Bash beyond plain allowed commands (`git status`, `pytest`, ...). A single Bash command that reads a secret is denied too. VAAF only ever answers deny (or ask, if `decision` is `"ask"`) or nothing: it never auto-allows, so Claude Code's own permission checks still apply.
+A sensitive agent may not use `WebFetch`, `WebSearch`, MCP tools, unknown tools, or Bash and PowerShell beyond plain allowed commands (`git status`, `ls`, ...). A single shell command that reads a secret is denied too. Test runners such as `pytest` are not allowed by default, because a sensitive agent could write a test that sends data out and then run it; add them to `bash_allowed_when_sensitive` only if you accept that. VAAF only ever answers deny (or ask, if `decision` is `"ask"`) or nothing: it never auto-allows, so Claude Code's own permission checks still apply.
 
 While a helper runs, its parent may not be known yet. VAAF then links it to every agent with an Agent call in flight in that session (same agent type first). This can over-block, but never loses a label.
 
 ### Limits
 - Labels are in memory. After restarting VAAF, restart the Claude Code session.
 - Sensitivity comes from file paths, not content. Grep over a whole folder, renamed or obfuscated paths, and secrets from other sources are not detected.
-- Bash is not a security boundary. Use Claude Code's sandbox as a second layer.
+- Bash and PowerShell are not a security boundary. Use Claude Code's sandbox as a second layer.
 - Only one label (`sensitive`) is used so far.
 
 # Policy

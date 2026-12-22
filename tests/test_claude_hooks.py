@@ -123,6 +123,12 @@ def test_unknown_tool_is_logged_without_target():
     assert "target" not in record
 
 
+@pytest.mark.parametrize("tool", ["PowerShell", "Monitor"])
+def test_other_shell_commands_are_logged(tool):
+    record = summarize_event(pre_tool(tool, {"command": "Get-Content .env"}))
+    assert record["target"] == {"command": "Get-Content .env"}
+
+
 def test_long_command_is_truncated():
     record = summarize_event(pre_tool("Bash", {"command": "x" * (MAX_TEXT + 100)}))
     assert len(record["target"]["command"]) < MAX_TEXT + 50
