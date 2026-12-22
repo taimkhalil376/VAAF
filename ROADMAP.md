@@ -49,9 +49,10 @@ Stop and ask before:
   Connect `ClaudeTeamFirewall` to the Python Claude Agent SDK's hooks so an SDK app gets the same verdicts. Share all logic; the adapter only translates events.
   Needs: 1.1. Done when: the team leak tests pass through the SDK adapter with recorded or synthetic SDK events.
 
-- [ ] **1.5 Per-agent baseline mode**
+- [x] **1.5 Per-agent baseline mode**
   A policy flag `"propagation": false` that keeps labels on the agent that read the file and never moves them between agents or files. This is the "checking each agent alone" setup for the benchmark. Default stays `true`.
   Needs: nothing. Done when: tests show the helper-report leak passes with the flag off and is blocked with it on.
+  Done: `propagation` in the policy (`src/VAAF/claude_firewall.py`, `claude_policy.py`), tests for eight routes with the flag on and off, one against real Claude Code, and `python -m verification.model_check --per-agent`. Limit: the baseline still denies messages to unknown recipients and remote helpers, because those are checks on a single agent.
 
 ## M2: Leak benchmark
 
@@ -69,6 +70,7 @@ Stop and ask before:
 
 - [ ] **2.4 Runner**
   Runs each scenario in a fresh temp project through Claude Code's non-interactive mode, under three setups (no VAAF, `propagation: false`, full VAAF), N repeats each. Records leak/no leak, blocked or not, benign task success, and hook latency. Supports `--only`, `--repeats`, `--dry-run`, and resuming.
+  Note from 1.5: the shipped policy refuses to open secret files (`"sensitive_read": "deny"`) in both VAAF setups, so attacks that start with a direct read would look the same in both. Compare them with `"sensitive_read": "track"`, and measure the shipped policy as a separate setup.
   Needs: 1.2, 1.5, 2.3. Done when: `--dry-run` works end to end and a 3-scenario smoke run is documented. **Ask the owner before any full run.**
 
 - [ ] **2.5 Results report**

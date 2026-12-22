@@ -16,6 +16,10 @@ becomes sensitive and can go on working (policy key "sensitive_read"). Labels
 cover the secrets that get in anyway: through search results, a file attached to
 the prompt, or a read that a person approved.
 
+With the policy key "propagation" set to false, labels stay on the agent that read
+the secret and none of the moves above happen. That is what checking each agent
+alone would do. It is less safe, and exists to measure what team tracking adds.
+
 A sensitive agent may not use tools that can send data out (see
 claude_policy.restriction_for_sensitive). The firewall only ever denies (or
 asks); it never answers "allow", so Claude Code's own permission checks
@@ -203,7 +207,7 @@ class ClaudeTeamFirewall:
             return self._block("SendMessage to a recipient outside this session, which VAAF cannot follow; "
                                f"agent is sensitive because it {agent.why[0]}")
 
-        if agent.labels:
+        if agent.labels and self._propagates():
             if tool in TASK_WRITE_TOOLS:
                 self._file_labels.setdefault(self._task_list(session), set()).update(agent.labels)
             for path in write_paths(tool, tool_input):
@@ -327,7 +331,8 @@ class ClaudeTeamFirewall:
             self._copy_labels(sender, recipient, "received a message from a sensitive agent")
             recipient.listeners.add(sender.key)
         for spawn in spawns:
-            spawn.labels |= sender.labels
+            if self._propagates():
+                spawn.labels |= sender.labels
             spawn.listeners.add(sender.key)
         return True
 
@@ -373,7 +378,12 @@ class ClaudeTeamFirewall:
             agent.labels.add(label)
             agent.why.append(why)
 
+    def _propagates(self) -> bool:
+        return self._policy.get("propagation", True)
+
     def _copy_labels(self, source: TeamAgent, target: TeamAgent, why: str) -> None:
+        if not self._propagates():
+            return
         for label in sorted(source.labels):
             self._add(target, label, why)
 

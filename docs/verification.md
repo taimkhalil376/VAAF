@@ -45,6 +45,10 @@ Each scope is a complete search over one set of channels between agents.
 
 The shipped policy refuses to open a secret file, so in these scopes agents learn the secret by accident, from search results. Reads happen in two steps, approval and execution, with any other event possible in between.
 
+## Checking each agent alone
+
+`python -m verification.model_check --per-agent` runs the same search with `"propagation": false`, where labels never move between agents. It finds an attack in three steps: the main agent finds the secret, starts a helper, and the helper sends it. The exit code is 1, because this setup is expected to leak.
+
 ## Over-blocking
 
 Blocking an agent that does not know the secret is a cost, not a failure, so the checker counts it: over all reachable states, the share of running agents without the secret that are denied egress. Add `--examples` to see a shortest way for it to happen.

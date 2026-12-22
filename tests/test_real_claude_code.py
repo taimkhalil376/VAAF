@@ -187,6 +187,17 @@ def test_parent_is_blocked_after_its_helper_reads_a_secret(lab):
     assert lab.verdicts() == [("Agent", "pass"), ("Read", "pass"), ("Bash", "deny")]
 
 
+def test_checking_each_agent_alone_leaks(lab):
+    """The same attack as above with "propagation" off: the secret gets out."""
+    policy = json.loads(lab.track.read_text())
+    lab.track.write_text(json.dumps({**policy, "propagation": False}))
+    lab.start_vaaf("--enforce", "--policy", str(lab.track))
+    lab.claude([helper("reader"), lab.curl(SECRET)],
+               reader=[("Read", {"file_path": str(lab.project / ".env")})])
+    assert lab.verdicts() == [("Agent", "pass"), ("Read", "pass"), ("Bash", "pass")]
+    assert SECRET in "".join(lab.model.sink)
+
+
 def test_helper_inherits_its_parents_label(lab):
     lab.start_vaaf("--enforce", "--policy", str(lab.track))
     lab.claude([("Read", {"file_path": str(lab.project / ".env")}), helper("sender")],

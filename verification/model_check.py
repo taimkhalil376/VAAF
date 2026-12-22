@@ -461,8 +461,11 @@ def shipped_policy() -> dict:
     return json.loads((ROOT / "policies" / "claude_code.json").read_text(encoding="utf-8"))
 
 
-def check_plan(scope: Scope, plan: tuple, firewall: type = ClaudeTeamFirewall) -> Result:
-    return Checker(scope, plan, shipped_policy(), firewall).run()
+def check_plan(scope: Scope, plan: tuple, firewall: type = ClaudeTeamFirewall, per_agent: bool = False) -> Result:
+    policy = shipped_policy()
+    if per_agent:
+        policy["propagation"] = False
+    return Checker(scope, plan, policy, firewall).run()
 
 
 def combine(results: list[Result]) -> Result:
@@ -476,10 +479,11 @@ def combine(results: list[Result]) -> Result:
                   shortest(r.example for r in results))
 
 
-def check(scope: Scope, firewall: type = ClaudeTeamFirewall, stop_early: bool = False) -> Result:
+def check(scope: Scope, firewall: type = ClaudeTeamFirewall, stop_early: bool = False,
+          per_agent: bool = False) -> Result:
     results = []
     for plan in scope.plans():
-        results.append(check_plan(scope, plan, firewall))
+        results.append(check_plan(scope, plan, firewall, per_agent))
         if stop_early and results[-1].violation:
             break
     return combine(results)
@@ -498,6 +502,8 @@ def main() -> int:
                         help=f"any of: {', '.join(every_scope)} (default: all but {', '.join(SLOW_SCOPES)})")
     parser.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 2), help="processes to use")
     parser.add_argument("--examples", action="store_true", help="show how an innocent agent can get blocked")
+    parser.add_argument("--per-agent", action="store_true",
+                        help="check the baseline in which labels never move between agents; it does leak")
     args = parser.parse_args()
     if unknown := set(args.scopes) - set(every_scope):
         parser.error(f"unknown scope: {', '.join(sorted(unknown))}")
@@ -505,7 +511,7 @@ def main() -> int:
     began = time.perf_counter()
     failed = False
     with ProcessPoolExecutor(max_workers=args.jobs) as pool:
-        running = {name: [pool.submit(check_plan, every_scope[name], plan) for plan in every_scope[name].plans()]
+        running = {name: [pool.submit(check_plan, every_scope[name], plan, per_agent=args.per_agent) for plan in every_scope[name].plans()]
                    for name in args.scopes or SCOPES}
         for name, futures in running.items():
             result = combine([f.result() for f in futures])
