@@ -137,6 +137,44 @@ def location_is_uncertain(command) -> bool:
     return isinstance(command, str) and _UNCERTAIN_LOCATION.search(command) is not None
 
 
+_MENTION = re.compile(r'(?<!\S)@(?:"([^"\n]+)"|(\S+))')
+_LINE_RANGE = re.compile(r"#L?\d+(?:-L?\d+)?$")
+
+
+def mentioned_paths(prompt) -> list[str]:
+    """Files a prompt attaches with `@path` or `@"path"`. Claude Code reads these
+    itself, without a tool call."""
+    if not isinstance(prompt, str):
+        return []
+    paths = []
+    for quoted, plain in _MENTION.findall(prompt):
+        path = quoted or plain
+        paths += [path, path.rstrip(".,;:!?)'\"")]
+    return [p for p in dict.fromkeys(_LINE_RANGE.sub("", p) for p in paths) if p]
+
+
+_SEARCH_COMMAND = re.compile(r"(?<![\w-])(?:[efz]?grep|rg|ag|ack|findstr|select-string|sls)\b", re.IGNORECASE)
+# A search result starts with its file: `path:12:text`, or `path-12-text` for
+# context lines. Spaces are only accepted in paths that start like a path, so
+# that ordinary matched text is not mistaken for one.
+_RESULT_PATH = r"^((?:[A-Za-z]:[\\/]|\.{0,2}[\\/])[^:\n]+?|[^\s:()]+?)"
+_RESULT_LINES = (re.compile(_RESULT_PATH + ":", re.MULTILINE), re.compile(_RESULT_PATH + r"-\d+-", re.MULTILINE))
+
+
+def search_result_paths(tool: str, tool_input: dict, response) -> list[str]:
+    """Files whose lines appear in the output of Grep or a shell search. A search
+    over a folder does not name them in its input."""
+    if tool == "Grep":
+        output = response.get("content") if isinstance(response, dict) else response
+    elif tool in SHELL_TOOLS and _SEARCH_COMMAND.search(str(tool_input.get("command"))):
+        output = response.get("stdout") if isinstance(response, dict) else response
+    else:
+        return []
+    if not isinstance(output, str):
+        return []
+    return list(dict.fromkeys(path for pattern in _RESULT_LINES for path in pattern.findall(output)))
+
+
 def is_allowed_bash(command, policy: dict) -> bool:
     """True only for a plain command that starts with an allowed prefix."""
     if not isinstance(command, str) or not command.strip():

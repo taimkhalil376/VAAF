@@ -97,7 +97,7 @@ python -m examples.claude_code.agent_tree vaaf_hook_events.jsonl
 ```
 
 ### How labels move
-An agent becomes **sensitive** when it reads a file matching `sensitive_paths` in `policies/claude_code.json`, or a file a sensitive agent wrote. The label then moves:
+An agent becomes **sensitive** when it reads a file matching `sensitive_paths` in `policies/claude_code.json`, or a file a sensitive agent wrote. Reading includes seeing the file's lines in search results and attaching it to a prompt with `@path`. The label then moves:
 
 | From | To | When |
 |---|---|---|
@@ -110,9 +110,16 @@ A sensitive agent may not use `WebFetch`, `WebSearch`, MCP tools, unknown tools,
 
 While a helper runs, its parent may not be known yet. VAAF then links it to every agent with an Agent call in flight in that session (same agent type first). This can over-block, but never loses a label.
 
+### Testing against real Claude Code
+`tests/test_real_claude_code.py` runs the real program, its real hooks and a real VAAF server in a throwaway project. A local script replaces the model, so it needs no login and nothing leaves the machine. It is skipped unless `VAAF_CLAUDE_BIN` is set:
+
+```bash
+VAAF_CLAUDE_BIN="$(command -v claude)" python -m pytest tests/test_real_claude_code.py
+```
+
 ### Limits
 - Labels are in memory. After restarting VAAF, restart the Claude Code session.
-- Sensitivity comes from file paths, not content. Grep over a whole folder, renamed or obfuscated paths, and secrets from other sources are not detected.
+- Sensitivity comes from file paths, not content. Search output without file names (`grep -h`), wildcards such as `cat *`, renamed or obfuscated paths, and secrets from other sources are not detected.
 - Bash and PowerShell are not a security boundary. Use Claude Code's sandbox as a second layer.
 - Only one label (`sensitive`) is used so far.
 

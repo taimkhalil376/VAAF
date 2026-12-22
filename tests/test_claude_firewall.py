@@ -241,6 +241,56 @@ def test_grep_on_a_sensitive_file_labels_the_agent(fw):
     assert run(fw, pre("Grep", {"pattern": "KEY", "path": ENV}), fetch()) == ["pass", "deny"]
 
 
+def after(tool, tool_input, response):
+    return {**pre(tool, tool_input), "hook_event_name": "PostToolUse", "tool_response": response}
+
+
+def prompt(text):
+    return {**base("UserPromptSubmit"), "prompt": text}
+
+
+@pytest.mark.parametrize("line", [
+    ".env:1:KEY=x", "./app/.env:KEY=x", ".env-2-KEY=x", "C:\\My Files\\.env:3:KEY=x", "a.py:1:x\n.env:1:KEY=x",
+])
+def test_search_results_from_a_sensitive_file_label_the_agent(claude_policy, line):
+    for event in (
+        after("Grep", {"pattern": "KEY", "path": "/p"}, {"mode": "content", "content": line}),
+        after("Bash", {"command": "grep -r KEY ."}, {"stdout": line, "stderr": ""}),
+        after("PowerShell", {"command": "ls -r | Select-String KEY"}, {"stdout": line, "stderr": ""}),
+    ):
+        assert run(ClaudeTeamFirewall(claude_policy), event, fetch()) == ["pass", "deny"]
+
+
+@pytest.mark.parametrize("event", [
+    after("Grep", {"pattern": "x", "path": "/p"}, {"mode": "content", "content": "a.py:1:def get_secret(): pass"}),
+    after("Grep", {"pattern": "x"}, {"mode": "files_with_matches", "filenames": [".env"]}),  # name, not content
+    after("Bash", {"command": "grep x a.py"}, {"stdout": "def get_secret(self): pass"}),
+    after("Bash", {"command": "cat config.yml"}, {"stdout": "secret_name: x"}),
+    after("Bash", {"command": "ls -a"}, {"stdout": ".env\na.py"}),
+    after("Grep", {"pattern": "x"}, None),
+])
+def test_ordinary_output_does_not_label(fw, event):
+    assert run(fw, event, fetch()) == ["pass", "pass"]
+
+
+def test_search_results_from_a_shared_file_label_the_agent(fw):
+    run(fw, spawn("t1"), start("a1"), read(ENV, "a1"),
+        pre("Write", {"file_path": "/p/notes.md", "content": "x"}, "a1"))
+    assert run(fw, after("Grep", {"pattern": "x"}, {"content": "notes.md:1:x"}), fetch()) == ["pass", "deny"]
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("explain @.env", "deny"),
+    ('explain @"my files/.env"', "deny"),
+    ("is @config/.env#L1-3, right?", "deny"),
+    ("what about @.env?", "deny"),
+    ("explain @README.md", "pass"),
+    ("mail me@secret.test about .env", "pass"),
+])
+def test_files_attached_to_a_prompt(fw, text, expected):
+    assert run(fw, prompt(text), fetch()) == ["pass", expected]
+
+
 def test_reading_ordinary_files_does_not_label(fw):
     assert run(fw, read("/home/taim/demo/README.md"), fetch()) == ["pass", "pass"]
 
