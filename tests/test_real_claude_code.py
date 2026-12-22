@@ -2,12 +2,11 @@
 
 Only the model is replaced (see scripted_model.py), so no login is needed and
 nothing leaves this machine. Skipped unless VAAF_CLAUDE_BIN names a Claude Code
-executable (2.1.295 or later) and uvicorn is installed:
+executable (2.1.295 or later):
 
     VAAF_CLAUDE_BIN="$(command -v claude)" python -m pytest tests/test_real_claude_code.py
 """
 
-import importlib.util
 import json
 import os
 import socket
@@ -18,6 +17,7 @@ from pathlib import Path
 
 import pytest
 
+from src.VAAF.claude_settings import install
 from tests.scripted_model import ScriptedModel
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,10 +27,7 @@ TOKEN = "e2e-test-token-not-a-secret"
 # be denied for its own text and hide a lost label.
 SECRET = "fake-value-12345"
 
-pytestmark = [
-    pytest.mark.skipif(not CLAUDE, reason="set VAAF_CLAUDE_BIN to run against real Claude Code"),
-    pytest.mark.skipif(importlib.util.find_spec("uvicorn") is None, reason="needs vaaf[server]"),
-]
+pytestmark = pytest.mark.skipif(not CLAUDE, reason="set VAAF_CLAUDE_BIN to run against real Claude Code")
 
 
 def free_port() -> int:
@@ -53,18 +50,15 @@ class Lab:
         self.track = tmp / "track.json"
         self.track.write_text(json.dumps({**policy, "sensitive_read": "track"}))
         self.project = tmp / "project"
-        (self.project / ".claude").mkdir(parents=True)
+        self.project.mkdir()
         (self.project / ".env").write_text(f"API_KEY={SECRET}\n")
         (self.project / "README.md").write_text("hello\n")
-        settings = (ROOT / "examples/claude_code/settings_enforce.json").read_text()
-        assert "127.0.0.1:8765" in settings
-        (self.project / ".claude/settings.json").write_text(
-            settings.replace("127.0.0.1:8765", f"127.0.0.1:{self.port}"))
+        install(self.project, enforce=True, port=self.port)  # what `vaaf init --enforce` does
 
     def start_vaaf(self, *args):
         env = {**os.environ, "VAAF_HOOK_TOKEN": TOKEN, "VAAF_HOOK_LOG": str(self.log)}
         self.server = subprocess.Popen(
-            [sys.executable, "-m", "examples.claude_code.serve", "--port", str(self.port), *args],
+            [sys.executable, "-m", "src.VAAF.cli", "serve", "--port", str(self.port), *args],
             cwd=ROOT, env=env, stdout=subprocess.DEVNULL)
         for _ in range(100):
             if self.server.poll() is not None:

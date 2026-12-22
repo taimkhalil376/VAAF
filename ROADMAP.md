@@ -37,9 +37,10 @@ Stop and ask before:
   The owner runs Claude Code with `settings.json` (log only) in a test project and saves the raw hook payloads to `tests/fixtures/claude_code/*.json`. Then (not owner): turn each fixture into a test, and fix any field the adapter misreads.
   Needs: nothing. Done when: every fixture is covered by a test and passes.
 
-- [ ] **1.2 `vaaf` command-line tool**
+- [x] **1.2 `vaaf` command-line tool**
   Console script with `vaaf init` (writes or merges `.claude/settings.json`, log-only or `--enforce`, never overwrites other settings without a backup), `vaaf serve [--enforce] [--policy]`, and `vaaf tree <log>`. Replace the `examples/claude_code/` scripts or make them thin wrappers.
   Needs: nothing. Done when: a fresh virtualenv can `pip install .` and run all three, with tests for `init` merging.
+  Done: `src/VAAF/cli.py`, `claude_settings.py` and `agent_tree.py`; the example scripts are thin wrappers. A fresh virtualenv with only `pip install .` ran all three and blocked a leak in real Claude Code. uvicorn is now a runtime dependency (owner approved). Limits: no command to remove the hooks yet, `settings.json` with comments is refused, and the policy exists twice (`policies/` and `src/VAAF/policies/`), with a test that keeps them equal.
 
 - [ ] **1.3 Labels survive a restart**
   Store agents, labels, file labels and pending spawns in SQLite (standard library only). On restart, state is reloaded. If the store is unreadable, deny egress for every session (fail closed).

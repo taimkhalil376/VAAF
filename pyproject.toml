@@ -10,11 +10,16 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>= 0.168.0",
-    "pydantic>= 2.0"
+    "pydantic>= 2.0",
+    "uvicorn>=0.30"
 ]
 license = "Apache-2.0"
 
+[project.scripts]
+vaaf = "VAAF.cli:main"
+
 [project.optional-dependencies]
+# Kept so that `pip install vaaf[server]` still works.
 server = [
     "uvicorn>=0.30"
 ]
@@ -27,6 +32,9 @@ dev = [
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+VAAF = ["policies/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

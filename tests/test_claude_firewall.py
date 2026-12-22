@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from examples.claude_code.agent_tree import render
+from src.VAAF.agent_tree import render
 from src.VAAF.api import create_app
 from src.VAAF.claude_firewall import ClaudeTeamFirewall
 from src.VAAF.claude_hooks import HookLog
