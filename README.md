@@ -83,18 +83,20 @@ Request bodies and error codes are listed in [the architecture doc](docs/archite
 VAAF receives Claude Code's hook events over HTTP. It tracks every agent in a session (the main agent and its helpers) and blocks an agent from sending data out once it has seen something sensitive, directly or through another agent.
 
 ```bash
-python -m pip install -e ".[server]"
-export VAAF_HOOK_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
-python -m examples.claude_code.serve --enforce      # leave out --enforce to log only
+python -m pip install .
+cd path/to/your/test-project
+vaaf init --enforce       # leave out --enforce to only log
 ```
 
-In a **test project with fake secrets only**, copy `examples/claude_code/settings_enforce.json` (or `settings.json` for log only) to `.claude/settings.json`, then start Claude Code from a shell where `VAAF_HOOK_TOKEN` is set. `onFailure: "block"` needs Claude Code 2.1.295 or later; without it, tool calls go ahead when VAAF is unreachable.
+Use a **test project with fake secrets only**. `vaaf init` adds VAAF's hooks to `.claude/settings.json` and prints the remaining steps: set a token, run `vaaf serve --enforce`, and start Claude Code from a terminal with the same `VAAF_HOOK_TOKEN`. Your other settings are kept, and the previous file is saved as `settings.json.backup-1`. Run it again to switch between logging and enforcing.
 
-Print who started whom, and what was blocked:
+With `--enforce`, Claude Code cannot use any tool in that project while VAAF is not running. This needs Claude Code 2.1.295 or later; older versions go ahead without VAAF.
 
-```bash
-python -m examples.claude_code.agent_tree vaaf_hook_events.jsonl
-```
+| Command | Purpose |
+|---|---|
+| `vaaf init [--enforce] [--project DIR] [--port N]` | Connect a project |
+| `vaaf serve [--enforce] [--policy FILE] [--port N] [--log FILE]` | Run VAAF, on this machine only |
+| `vaaf tree [LOG]` | Show who started whom, and what was blocked |
 
 ### Keeping secrets out without stopping work
 By default VAAF refuses to open a secret file and tells the agent to keep working with the setting's name instead of its value. The agent never sees the secret, so nothing else is restricted. `sensitive_read` in `policies/claude_code.json` controls this:
