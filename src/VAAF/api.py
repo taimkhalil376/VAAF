@@ -1,8 +1,12 @@
 from contextlib import contextmanager
+from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Body, Depends, FastAPI, HTTPException, Response
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from .claude_firewall import ClaudeTeamFirewall
+from .claude_hooks import HookLog
 from .exception import (
     BranchAccessDeniedError,
     BranchNotFoundError,
@@ -41,7 +45,9 @@ def vaaf_errors():
 
 def create_app(
     service: FirewallService,
-    api_keys: dict[str, str]
+    api_keys: dict[str, str],
+    hook_log: HookLog | None = None,
+    claude_firewall: ClaudeTeamFirewall | None = None,
 ) -> FastAPI:
 
     app = FastAPI(title="VAAF")
@@ -151,6 +157,36 @@ def create_app(
             status = service.branch_status(branch_id, agent_id)
             labels = service.branch_labels(branch_id, agent_id)
         return BranchResponse(status=status, labels=sorted(labels))
+
+    if hook_log is not None or claude_firewall is not None:
+        @app.post("/hooks/claude", response_model=None)
+        def claude_hook(
+            payload: dict[str, Any] = Body(...),
+            principal: str = Depends(authenticate),
+        ) -> Response:
+            """Receive one Claude Code hook event.
+
+            Without a firewall: log only, always an empty 204.
+            With a firewall: an empty 204 means "no objection" (Claude Code's normal
+            permission flow continues); a JSON body denies or asks. A non-2xx answer
+            counts as a hook failure, which blocks when onFailure is "block".
+            """
+            try:
+                verdict = claude_firewall.handle(payload) if claude_firewall else None
+                if hook_log is not None:
+                    try:
+                        hook_log.record(
+                            payload, received_by=principal,
+                            verdict=verdict.decision if verdict else None,
+                        )
+                    except OSError:
+                        pass  # a failed log write must never turn a deny into a pass
+            except ValueError:
+                raise HTTPException(status_code=422, detail="Not a hook event") from None
+            body = verdict.response() if verdict else None
+            if body is None:
+                return Response(status_code=204)
+            return JSONResponse(body)
 
 
 
