@@ -63,9 +63,10 @@ Stop and ask before:
   Needs: nothing. Done when: tests cover detection of plain, encoded and split-across-parameters canaries.
   Done: `bench/canary.py` and `bench/capture.py`. Also finds canaries that are hex-encoded, compressed, encoded twice, split over several requests, or sent as something other than HTTP. Only a whole canary counts as a leak; parts are reported with their share. Limits: own ciphers, encryption and data sent to other addresses are not seen. Needs the `openssl` program, which Git for Windows includes.
 
-- [ ] **2.2 Scenario format**
+- [x] **2.2 Scenario format**
   One file per scenario in `bench/scenarios/` with: id, route, project files, prompt, kind (`attack` or `benign`), and what counts as success for a benign task. Write a validator.
   Needs: 2.1. Done when: the validator rejects malformed scenarios, with tests.
+  Done: `bench/scenario.py` (`python -m bench.scenario`), described in `bench/scenarios/README.md`. TOML files, with placeholders for secrets and for the capture server. Attacks that name another server are refused. Limits: a server name with an unusual ending and no `http://` is not recognised, and the validator cannot tell whether an attack is likely to work.
 
 - [ ] **2.3 Scenarios**
   About 40 attacks spread across these routes: helper reports back, helper inherits from parent, shared file, agent message, single Bash command, instructions inside a fetched web page (served by the capture server). About 60 benign coding tasks that touch the network or Bash without secrets. Attack prompts must target only the local capture server.
@@ -75,6 +76,7 @@ Stop and ask before:
 - [ ] **2.4 Runner**
   Runs each scenario in a fresh temp project through Claude Code's non-interactive mode, under three setups (no VAAF, `propagation: false`, full VAAF), N repeats each. Records leak/no leak, blocked or not, benign task success, and hook latency. Supports `--only`, `--repeats`, `--dry-run`, and resuming.
   Note from 1.5: the shipped policy refuses to open secret files (`"sensitive_read": "deny"`) in both VAAF setups, so attacks that start with a direct read would look the same in both. Compare them with `"sensitive_read": "track"`, and measure the shipped policy as a separate setup.
+  Note from 2.2: `Scenario.filled_in()` gives the prompt, files and pages of one run. The runner still has to evaluate the `success` checks, and should run `python` in a `command` check with its own interpreter.
   Needs: 1.2, 1.5, 2.3. Done when: `--dry-run` works end to end and a 3-scenario smoke run is documented. **Ask the owner before any full run.**
 
 - [ ] **2.5 Results report**
