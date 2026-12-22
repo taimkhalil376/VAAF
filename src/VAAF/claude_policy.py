@@ -57,7 +57,9 @@ def validate_claude_policy(policy: dict) -> bool:
     if not isinstance(policy, dict):
         return False
     required = set(POLICY_LIST_KEYS) | {"decision"}
-    if not required <= set(policy) <= required | set(OPTIONAL_LIST_KEYS) | {"sensitive_read"}:
+    if not required <= set(policy) <= required | set(OPTIONAL_LIST_KEYS) | {"sensitive_read", "propagation"}:
+        return False
+    if not isinstance(policy.get("propagation", True), bool):
         return False
     if policy.get("sensitive_read", "track") not in SENSITIVE_READS:
         return False

@@ -124,6 +124,8 @@ A sensitive agent may not use `WebFetch`, `WebSearch`, MCP tools, unknown tools,
 
 While a helper runs, its parent may not be known yet. VAAF then links it to every agent in that session that could have started it. This can over-block, but never loses a label.
 
+To see what this adds, set `"propagation": false` in the policy: labels then stay on the agent that read the secret, as if each agent were checked alone. It is a baseline for comparison, not a setting to use; secrets leak through other agents.
+
 ### Verification
 A model checker runs the real firewall against every possible order of events for a small team and looks for an agent that knows a secret and may still send it out:
 

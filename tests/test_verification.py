@@ -25,6 +25,7 @@ FILES = Scope(helpers=1, files=True, other_session=True)
 TASKS = Scope(helpers=1, tasks=True)
 TRANSCRIPTS = Scope(helpers=1, transcripts=True)
 MESSAGES = Scope(helpers=1, messages=True, spawns=(CONFUSING,), other_session=True)
+CONFIDENTIALITY = "confidentiality"
 SPAWNING = Scope(helpers=2, spawns=(PLAIN, UNTYPED))
 APPROVED = Scope(helpers=1, files=True, approved_reads=True)
 
@@ -35,6 +36,16 @@ def test_no_attack_exists_in_small_teams(scope):
     result = check(scope)
     assert result.violation is None
     assert result.states > 50  # it did explore something
+
+
+@pytest.mark.parametrize("scope", [SPAWNING, Scope(helpers=0, files=True, other_session=True)],
+                         ids=["spawning", "files only"])
+def test_checking_each_agent_alone_leaks(scope):
+    """The baseline the project compares against. The attack must need a second agent."""
+    result = check(scope, stop_early=True, per_agent=True)
+    assert result.violation.prop.startswith(CONFIDENTIALITY)
+    assert len({step.split()[0] for step in result.violation.trace}) > 1
+    assert check(scope).violation is None
 
 
 def test_over_blocking_is_counted_and_explained():
@@ -154,9 +165,6 @@ class LeaksLabelsAcrossSessions(ClaudeTeamFirewall):
         for other in self._agents.values():
             self._copy_labels(other, agent, "exists")
         return agent
-
-
-CONFIDENTIALITY = "confidentiality"
 
 
 @pytest.mark.parametrize("mutant,scope,expected", [

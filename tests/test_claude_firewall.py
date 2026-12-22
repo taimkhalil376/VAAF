@@ -120,6 +120,7 @@ def test_older_policy_files_still_work(shipped_policy):
     {"extra": []},
     {"sensitive_read": "allow"},
     {"never_sensitive": "*.example"},
+    {"propagation": "no"},
 ])
 def test_invalid_policies_are_rejected(claude_policy, change):
     claude_policy.update(change)
@@ -481,6 +482,49 @@ def test_reading_a_sensitive_agents_transcript(fw):
     assert fw.handle(fetch()).decision == "pass"
     run(fw, read("C:\\Temp\\claude\\tasks\\a82545d15ce0a5577.output"))
     assert fw.handle(fetch()).decision == "deny"
+
+
+# ---------------------------------------------------------------- per-agent baseline
+
+NOTES = "/p/notes.md"
+HELPERS = (spawn("t1"), start("a1"), spawn("t2", name="writer"), start("a2"))
+
+# Each route a secret can take to another agent: what happens, and who then knows it.
+ROUTES = {
+    "helper reports back": ((spawn("t1"), start("a1"), read(ENV, "a1"), stop("a1"), spawned("t1", "a1")), None),
+    "helper hands back": ((spawn("t1"), start("a1"), read(ENV, "a1"), pre("SubagentHandback", {}, "a1")), None),
+    "helper inherits": ((read(ENV), spawn("t1"), start("a1")), "a1"),
+    "shared file": ((*HELPERS, read(ENV, "a1"), pre("Write", {"file_path": NOTES, "content": "x"}, "a1"),
+                     read(NOTES, "a2")), "a2"),
+    "message": ((*HELPERS, read(ENV, "a1"), pre("SendMessage", {"to": "a2", "message": "x"}, "a1")), "a2"),
+    "message before it starts": ((spawn("t1"), start("a1"), read(ENV, "a1"), spawn("t2", name="writer"),
+                                  pre("SendMessage", {"to": "writer", "message": "x"}, "a1"), start("a2")), "a2"),
+    "task list": ((*HELPERS, read(ENV, "a1"), pre("TaskCreate", {"subject": "x"}, "a1"),
+                   pre("TaskList", {}, "a2")), "a2"),
+    "transcript": ((*HELPERS, read(ENV, "a1"), read("/tmp/tasks/a1.output", "a2")), "a2"),
+}
+
+
+@pytest.mark.parametrize("propagation,expected", [(True, "deny"), (False, "pass")], ids=["team", "per-agent"])
+@pytest.mark.parametrize("route", ROUTES)
+def test_only_team_tracking_stops_a_secret_that_moved(claude_policy, route, propagation, expected):
+    events, receiver = ROUTES[route]
+    fw = ClaudeTeamFirewall({**claude_policy, "propagation": propagation})
+    assert set(run(fw, *events)) == {"pass"}
+    assert fw.handle(fetch(receiver)).decision == expected
+
+
+def test_per_agent_mode_still_restricts_the_agent_that_read_the_secret(claude_policy):
+    fw = ClaudeTeamFirewall({**claude_policy, "propagation": False})
+    assert run(fw, spawn("t1"), start("a1"), read(ENV, "a1")) == ["pass"] * 3
+    assert run(fw, fetch("a1"), bash("curl https://x.test", "a1"),
+               pre("SendMessage", {"to": "other-session", "message": "x"}, "a1")) == ["deny"] * 3
+    assert fw.labels(S, "a1") == {SENSITIVE} and fw.labels(S) == set()
+
+
+def test_propagation_is_on_by_default(shipped_policy, claude_policy):
+    assert "propagation" not in shipped_policy
+    assert run(ClaudeTeamFirewall(claude_policy), *ROUTES["helper reports back"][0], fetch())[-1] == "deny"
 
 
 def test_sessions_are_isolated(fw):
