@@ -56,9 +56,10 @@ Stop and ask before:
   Needs: nothing. Done when: tests show the helper-report leak passes with the flag off and is blocked with it on.
   Done: `propagation` in the policy (`src/VAAF/claude_firewall.py`, `claude_policy.py`), tests for eight routes with the flag on and off, one against real Claude Code, and `python -m verification.model_check --per-agent`. Limit: the baseline still denies messages to unknown recipients and remote helpers, because those are checks on a single agent.
 
-- [ ] **1.6 Searches that hit a secret file**
+- [x] **1.6 Searches that hit a secret file**
   Found with the scenario `benign-raise-timeout`: a search over the whole project also returns a line from `.env`, and from then on the agent cannot use the network, although it never needed the secret. This happens with the shipped settings too. Options to look at: keep secret files out of searches before they run, or tell the agent to repeat the search without them.
   Needs: owner decision, because it changes what gets blocked. Done when: the scenario passes with the shipped settings, and no leak test gets weaker.
+  Done: lines from secret files are taken out of search results before the agent sees them (`without_secret_lines`, sent back as `updatedToolOutput`), and the agent is told what is missing. If the result cannot be cleaned, the agent becomes sensitive as before. Also fixed: the output of a failed search was not checked at all. Limits: relies on Claude Code using the replacement (checked with 2.1.354).
 
 ## M2: Leak benchmark
 

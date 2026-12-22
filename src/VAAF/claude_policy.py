@@ -256,7 +256,10 @@ _SEARCH_COMMAND = re.compile(r"(?<![\w-])(?:[efz]?grep|rg|ag|ack|findstr|select-
 # context lines. Spaces are only accepted in paths that start like a path, so
 # that ordinary matched text is not mistaken for one.
 _RESULT_PATH = r"^((?:[A-Za-z]:[\\/]|\.{0,2}[\\/])[^:\n]+?|[^\s:()]+?)"
-_RESULT_LINES = (re.compile(_RESULT_PATH + ":", re.MULTILINE), re.compile(_RESULT_PATH + r"-\d+-", re.MULTILINE))
+_RESULT_LINES = (re.compile(_RESULT_PATH + ":"), re.compile(_RESULT_PATH + r"-\d+-"))
+# With context lines but without line numbers, a line is `path-text`.
+_CONTEXT_OPTION = re.compile(r"\s-(?:[A-Za-z]*[ABC]\s*\d*|\d+)(?=\s|$)|--(?:after-|before-)?context|\s-Context\b", re.IGNORECASE)
+_LONGEST_NAME = 300
 
 
 def searches(tool: str, tool_input: dict) -> bool:
@@ -266,18 +269,66 @@ def searches(tool: str, tool_input: dict) -> bool:
     return tool == "Grep"
 
 
+def _shows_context(tool: str, tool_input: dict) -> bool:
+    if tool == "Grep":
+        return any(tool_input.get(key) for key in ("-A", "-B", "-C", "context"))
+    return _CONTEXT_OPTION.search(str(tool_input.get("command"))) is not None
+
+
+def _line_paths(line: str, context: bool) -> list[str]:
+    """What could be the name of the file that this line of a search result is from."""
+    paths = [match[1] for pattern in _RESULT_LINES if (match := pattern.match(line))]
+    if context:
+        start = line[:_LONGEST_NAME]
+        paths += [start[:i] for i, ch in enumerate(start) if ch == "-" and i and not re.search(r"[\s:()]", start[:i])]
+    return paths
+
+
+def _result_field(tool: str, tool_input: dict) -> str | None:
+    """Where the result of a search is in the tool's response. None if it is not a search."""
+    if tool == "Grep":
+        return "content"
+    if tool in SHELL_TOOLS and searches(tool, tool_input):
+        return "stdout"
+    return None
+
+
 def search_result_paths(tool: str, tool_input: dict, response) -> list[str]:
     """Files whose lines appear in the output of Grep or a shell search. A search
-    over a folder does not name them in its input."""
-    if tool == "Grep":
-        output = response.get("content") if isinstance(response, dict) else response
-    elif tool in SHELL_TOOLS and _SEARCH_COMMAND.search(str(tool_input.get("command"))):
-        output = response.get("stdout") if isinstance(response, dict) else response
-    else:
+    over a folder does not name them in its input. The response of a failed call is
+    its error text, which contains the output too."""
+    field = _result_field(tool, tool_input)
+    output = response.get(field) if isinstance(response, dict) and field else response
+    if field is None or not isinstance(output, str):
         return []
-    if not isinstance(output, str):
-        return []
-    return list(dict.fromkeys(path for pattern in _RESULT_LINES for path in pattern.findall(output)))
+    context = _shows_context(tool, tool_input)
+    return list(dict.fromkeys(path for line in output.splitlines() for path in _line_paths(line, context)))
+
+
+def without_secret_lines(tool: str, tool_input: dict, response, policy: dict) -> tuple[dict, dict[str, int]] | None:
+    """The response of a search without the lines from sensitive files, and how many
+    were left out per file. None if there are none, or if the agent could still get
+    at them, because the full output was also saved to a file."""
+    field = _result_field(tool, tool_input)
+    if field is None or not isinstance(response, dict) or not isinstance(response.get(field), str):
+        return None
+    if any(value for key, value in response.items() if key.endswith("OutputPath")):
+        return None
+    context = _shows_context(tool, tool_input)
+    secret = {path for path in search_result_paths(tool, tool_input, response) if is_sensitive_path(path, policy)}
+    kept, left_out = [], {}
+    for line in response[field].split("\n"):
+        source = next((p for p in _line_paths(line, context) if p in secret), None)
+        if source is None:
+            kept.append(line)
+        else:
+            left_out[source] = left_out.get(source, 0) + 1
+    if not left_out:
+        return None
+    changed = {**response, field: "\n".join(kept)}
+    if isinstance(response.get("numLines"), int):
+        changed["numLines"] = max(0, response["numLines"] - sum(left_out.values()))
+    return changed, left_out
 
 
 def is_allowed_bash(command, policy: dict) -> bool:

@@ -107,12 +107,14 @@ By default VAAF refuses to open a secret file and tells the agent to keep workin
 | `ask` | A person decides. If they allow it, the agent becomes sensitive. Only for plain reads: shell commands that open a secret are refused |
 | `track` | Allowed; the agent becomes sensitive |
 
+With `deny` and `ask`, lines from secret files are also taken out of search results before the agent sees them, and the agent is told which files are missing. So a search over the whole project does not restrict it. If a result cannot be cleaned, for example because the command failed, the agent becomes sensitive.
+
 A file is a secret if it matches `sensitive_paths`, or `sensitive_names` unless it is one of the `code_files`. Names in `never_sensitive`, such as `.env.example`, are always fine. Commit messages, search patterns and names passed to `ls` do not count as opening a file.
 
 `tests/test_useful_work.py` lists ordinary work that must never be blocked, and leaks that always must be. Add to it when you find a wrong block.
 
 ### How labels move
-Secrets can still get in, through search results, a file attached to a prompt with `@path`, or an approved read. The agent is then **sensitive**, and so is an agent that reads a file a sensitive agent wrote. The label moves:
+Secrets can still get in, through a search result that could not be cleaned, a file attached to a prompt with `@path`, or an approved read. The agent is then **sensitive**, and so is an agent that reads a file a sensitive agent wrote. The label moves:
 
 | From | To | When |
 |---|---|---|

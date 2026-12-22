@@ -154,7 +154,9 @@ class Checker:
     def __init__(self, scope: Scope, plan: tuple, policy: dict, firewall: type = ClaudeTeamFirewall):
         self.scope = scope
         self.plan = plan
-        self.policy = {**policy, "sensitive_read": "ask"} if scope.approved_reads else policy
+        # With the shipped policy, agents rarely learn a secret at all. "track" lets the
+        # lines found by a search through, so that there is something to keep from leaking.
+        self.policy = {**policy, "sensitive_read": "ask" if scope.approved_reads else "track"}
         self.firewall = firewall
         self.agents = 1 + scope.helpers + scope.other_session
         self.other = self.agents - 1 if scope.other_session else None
@@ -209,8 +211,8 @@ class Checker:
         for a in running:
             who = self.label(a)
             if a != self.other and not w.knows[a] and not scope.approved_reads:
-                # The shipped policy refuses to open the secret file, so the secret gets in
-                # by accident: a search over the whole folder returns lines from it.
+                # The secret gets in by accident: a search over the whole folder returns
+                # lines from the secret file.
                 yield (f"{who} finds the secret in search results",
                        self.tool(w, a, "Grep", {"pattern": "KEY", "output_mode": "content"}, "PostToolUse",
                                  tool_response={"mode": "content", "content": ".env:1:KEY=x"}),
