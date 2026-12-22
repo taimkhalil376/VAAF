@@ -98,6 +98,7 @@ This is an exhaustive check of bounded scopes, not a proof for every team. It re
 - **Team size.** At most three helpers, one secret, one shared file, and one unfinished read per agent. Larger teams are not covered.
 - **Channels are mostly checked separately.** An attack that needs a combination not listed above would be missed.
 - **Recognising secrets.** The checker assumes that the firewall recognises a secret file and a shared path when it sees one. Path matching and shell parsing are covered by ordinary tests and have known gaps (see the README).
+- **Wildcards.** Which files a wildcard or folder means is looked up on disk before the decision. The checker does not cover that step; tests do.
 - **Cleaned results.** With the shipped policy, VAAF takes secret lines out of search results and trusts Claude Code to show the agent the cleaned version. That is checked by tests against the real program, not by the model checker.
 - **What counts as egress.** Sending is represented by `WebFetch`. Whether everything on the policy's allowed lists is really harmless is a separate question. For example, `git status` can run a program named in `.git/config`.
 - **Hook delivery.** Except for the restart scopes, every event arrives, and Claude Code waits for `PostToolUse` and `SubagentStop` before the result reaches an agent. Only `PreToolUse` and `UserPromptSubmit` are configured to block when VAAF fails.

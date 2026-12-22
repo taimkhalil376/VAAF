@@ -40,6 +40,7 @@ cannot be read or saved, no agent may use a tool that can send data out.
 """
 
 import posixpath
+import re
 from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
@@ -51,6 +52,7 @@ from .claude_policy import (
     SPAWN_TOOLS,
     TASK_READ_TOOLS,
     TASK_WRITE_TOOLS,
+    UNCHECKED_FOLDERS,
     is_sensitive_path,
     location_is_uncertain,
     mentioned_paths,
@@ -59,6 +61,7 @@ from .claude_policy import (
     restriction_for_sensitive,
     search_result_paths,
     searches,
+    texts,
     validate_claude_policy,
     without_secret_lines,
     write_paths,
@@ -171,6 +174,13 @@ class ClaudeTeamFirewall:
             if not self._save(session) and event == "PreToolUse":
                 verdict = self._without_state(session, agent, payload, verdict)
             return verdict
+
+    def matters(self, path: str) -> bool:
+        """Would using this file (a full path) have consequences for an agent?"""
+        if is_sensitive_path(path, self._policy):
+            return True
+        with self._lock:
+            return SENSITIVE in self._file_labels.get(normalize_path(path), set())
 
     def labels(self, session_id: str, agent_id: str | None = None) -> set[str]:
         with self._lock:
@@ -390,6 +400,9 @@ class ClaudeTeamFirewall:
             return None
         path = next((p for p in read_paths(tool, tool_input) if is_sensitive_path(p, self._policy)), None)
         if path is None:
+            if unchecked := texts(tool_input.get(UNCHECKED_FOLDERS)):
+                return HookVerdict("deny", f"VAAF: {unchecked[0]} has too many files to check for secrets, so this was "
+                                           "not run. Name the files or smaller folders that you need.")
             return None
         # Only a plain read can be approved: a shell command could also send the secret
         # on. If the read goes ahead, its PostToolUse labels the agent.
@@ -489,6 +502,8 @@ class ClaudeTeamFirewall:
     def _label_inputs(self, session: str, agent: TeamAgent, tool: str, tool_input: dict,
                       paths: list[str], cwd: str | None) -> None:
         self._label_reads(agent, paths, cwd, by_name=self._by_name(tool, tool_input, cwd))
+        if unchecked := texts(tool_input.get(UNCHECKED_FOLDERS)):
+            self._add(agent, SENSITIVE, f"used all of {unchecked[0]}, which has too many files to check")
         self._label_task_list_read(session, agent, tool)
 
     def _label_task_list_read(self, session: str, agent: TeamAgent, tool: str) -> None:
@@ -523,7 +538,8 @@ class ClaudeTeamFirewall:
         for other in self._agents.values():
             session, _, name = other.key.rpartition(":")
             owner = session if name == MAIN else name
-            if other.labels and other is not agent and owner.lower() in file_name:
+            whole_id = rf"(?<![0-9a-z]){re.escape(owner.lower())}(?![0-9a-z])"
+            if other.labels and other is not agent and re.search(whole_id, file_name):
                 self._copy_labels(other, agent, "read a sensitive agent's transcript")
 
     def _add(self, agent: TeamAgent, label: str, why: str) -> None:

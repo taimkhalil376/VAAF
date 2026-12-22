@@ -47,6 +47,10 @@ SHELL_TOOLS = ("Bash", "PowerShell")
 # Tools whose "command" is run by a shell. Monitor is not in SHELL_TOOLS because
 # it can also open a WebSocket, so a sensitive agent may not use it at all.
 COMMAND_TOOLS = (*SHELL_TOOLS, "Monitor")
+# Added to a command's tool_input before the decision (claude_files.py): files that it
+# means by a wildcard or a folder, and folders with too many files to look through.
+EXPANDED_FILES = "vaaf_expanded_files"
+UNCHECKED_FOLDERS = "vaaf_unchecked_folders"
 
 # A command containing any of these could chain, redirect or substitute,
 # so it is never treated as one of the allowed commands.
@@ -119,8 +123,12 @@ def paths_in(tool: str, tool_input: dict, fields: dict) -> list[str]:
 def read_paths(tool: str, tool_input: dict) -> list[str]:
     """Paths whose contents this call shows to the agent."""
     if tool in COMMAND_TOOLS:
-        return file_words(tool_input.get("command"))
+        return file_words(tool_input.get("command")) + texts(tool_input.get(EXPANDED_FILES))
     return paths_in(tool, tool_input, READ_PATH_FIELDS)
+
+
+def texts(value) -> list[str]:
+    return [item for item in value if isinstance(item, str)] if isinstance(value, list) else []
 
 
 def write_paths(tool: str, tool_input: dict) -> list[str]:
@@ -153,6 +161,8 @@ def shell_words(command) -> list[str]:
 # Anything that could make the shell see different words than shlex does. A command
 # containing one of these is scanned in full.
 _HARD_TO_PARSE = set("$`\\\n\r(){}\u2018\u2019\u201c\u201d")
+# `--exclude=.env` names a file that is not used. Only plain values, so that nothing hides there.
+_LEFT_OUT = re.compile(r"(?<!\S)--exclude(?:-dir)?=[\w./*-]+(?=\s|$)")
 _DISCARDED_ERRORS = re.compile(r"\s2>(?:/dev/null|&1)(?=\s|$)")
 _NAMES_ONLY = ("ls", "mkdir", "touch")            # show or create names, never contents
 _FILTERS = ("grep", "head", "tail", "wc", "sort", "uniq")
@@ -167,6 +177,7 @@ def file_words(command) -> list[str]:
     When in doubt, every word counts."""
     if not isinstance(command, str):
         return []
+    command = _LEFT_OUT.sub("", command)
     segments = _split_command(command)
     if segments is None:
         return shell_words(command)

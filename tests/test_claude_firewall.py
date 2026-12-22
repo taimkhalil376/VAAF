@@ -527,6 +527,14 @@ def test_propagation_is_on_by_default(shipped_policy, claude_policy):
     assert run(ClaudeTeamFirewall(claude_policy), *ROUTES["helper reports back"][0], fetch())[-1] == "deny"
 
 
+@pytest.mark.parametrize("name,verdict", [
+    ("tasks/a1.output", "deny"), ("subagents/agent-a1.jsonl", "deny"), ("data1.csv", "pass"), ("a12.output", "pass"), ("xa1.jsonl", "pass"),
+])
+def test_only_a_whole_id_makes_a_file_a_transcript(fw, name, verdict):
+    run(fw, spawn("t1"), start("a1"), read(ENV, "a1"), read(f"/tmp/{name}"))
+    assert fw.handle(fetch()).decision == verdict
+
+
 def test_sessions_are_isolated(fw):
     fw.handle(read(ENV, session="s1"))
     assert fw.handle(fetch(session="s2")).decision == "pass"

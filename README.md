@@ -109,7 +109,7 @@ By default VAAF refuses to open a secret file and tells the agent to keep workin
 
 With `deny` and `ask`, lines from secret files are also taken out of search results before the agent sees them, and the agent is told which files are missing. So a search over the whole project does not restrict it. If a result cannot be cleaned, for example because the command failed, the agent becomes sensitive.
 
-A file is a secret if it matches `sensitive_paths`, or `sensitive_names` unless it is one of the `code_files`. Names in `never_sensitive`, such as `.env.example`, are always fine. Commit messages, search patterns and names passed to `ls` do not count as opening a file.
+A file is a secret if it matches `sensitive_paths`, or `sensitive_names` unless it is one of the `code_files`. Names in `never_sensitive`, such as `.env.example`, are always fine. Commit messages, search patterns and names passed to `ls` do not count as opening a file. For wildcards such as `cat config/*`, and for commands that pack whole folders such as `tar`, VAAF looks up which files are meant before it decides.
 
 `tests/test_useful_work.py` lists ordinary work that must never be blocked, and leaks that always must be. Add to it when you find a wrong block.
 
@@ -149,7 +149,7 @@ VAAF_CLAUDE_BIN="$(command -v claude)" python -m pytest tests/test_real_claude_c
 ### Limits
 - What VAAF remembers is saved in your user folder (`vaaf serve --state FILE` to change it) and survives a restart. If that file cannot be read, everything that can send data out is denied. If it is deleted, VAAF starts from nothing, so close all Claude Code sessions first.
 - After a restart, VAAF assumes the worst about work that was in progress: an agent whose folder search or approved read of a secret had not returned yet counts as sensitive.
-- Sensitivity comes from file paths, not content. Search output without file names (`grep -h`), wildcards such as `cat *`, renamed or obfuscated paths, and secrets from other sources are not detected.
+- Sensitivity comes from file paths, not content. Commands that find their files themselves (`find -exec cat`, scripts), names put together in the command (`cat .e""nv`, `{a,b}`), renamed files, and secrets from other sources are not detected.
 - Secrets written directly into source code or docs are not detected, whatever the file is called.
 - Programs an agent starts can still read secret files themselves. If one prints a secret, VAAF does not notice.
 - Bash and PowerShell are not a security boundary. Use Claude Code's sandbox as a second layer.
