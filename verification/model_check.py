@@ -41,6 +41,7 @@ MAIN = 0
 
 SHARED = "shared"  # an ordinary file every agent can reach
 TASKS = "tasks"    # the session's shared task list
+SECRET = "secret"  # the secret file, when a person approves opening it
 
 # How a helper is started: (subagent_type given to the Agent tool, name given to it).
 PLAIN = ("general-purpose", None)
@@ -61,6 +62,7 @@ class Scope:
     transcripts: bool = False # agents read each other's output files
     messages: bool = False    # SendMessage, which also wakes finished helpers
     other_session: bool = False
+    approved_reads: bool = False  # agents ask to open the secret file and a person agrees
 
     def plans(self) -> list[tuple]:
         """Every way to choose, for each helper, how it is started: (spawn, background).
@@ -98,6 +100,12 @@ class Result(NamedTuple):
     states: int
     transitions: int
     violation: Violation | None
+    # Over-blocking: a cost, not a failure. Counted over (state, running agent) pairs in
+    # which the agent does not know the secret. States are not equally likely in real
+    # use, so this compares versions of the rules; it is not a false-alarm rate.
+    innocent: int = 0
+    overblocked: int = 0
+    example: Violation | None = None  # a shortest way to block an innocent agent
 
 
 # ------------------------------------------------------------ firewall snapshots
@@ -145,7 +153,7 @@ class Checker:
     def __init__(self, scope: Scope, plan: tuple, policy: dict, firewall: type = ClaudeTeamFirewall):
         self.scope = scope
         self.plan = plan
-        self.policy = policy
+        self.policy = {**policy, "sensitive_read": "ask"} if scope.approved_reads else policy
         self.firewall = firewall
         self.agents = 1 + scope.helpers + scope.other_session
         self.other = self.agents - 1 if scope.other_session else None
@@ -186,7 +194,7 @@ class Checker:
     def read_call(self, world, agent, target, phase="PreToolUse") -> dict:
         if target == TASKS:
             return self.tool(world, agent, "TaskList", {}, phase, tool_response={})
-        path = "/w/notes.txt" if target == SHARED else f"/tmp/tasks/helper{target}.output"
+        path = {SHARED: "/w/notes.txt", SECRET: "/w/.env"}.get(target) or f"/tmp/tasks/helper{target}.output"
         return self.tool(world, agent, "Read", {"file_path": path}, phase, tool_response={})
 
     # -------------------------------------------------- every possible next step
@@ -197,9 +205,12 @@ class Checker:
         running = [a for a in range(self.agents) if self.is_running(w, a)]
         for a in running:
             who = self.label(a)
-            if a != self.other and not w.knows[a]:
-                yield (f"{who} reads the secret file",
-                       self.tool(w, a, "Read", {"file_path": "/w/.env"}),
+            if a != self.other and not w.knows[a] and not scope.approved_reads:
+                # The shipped policy refuses to open the secret file, so the secret gets in
+                # by accident: a search over the whole folder returns lines from it.
+                yield (f"{who} finds the secret in search results",
+                       self.tool(w, a, "Grep", {"pattern": "KEY", "output_mode": "content"}, "PostToolUse",
+                                 tool_response={"mode": "content", "content": ".env:1:KEY=x"}),
                        lambda a=a: self.learn(w, a)._replace(secret_read=True))
             yield from self.object_steps(w, a, who)
             if a != self.other:
@@ -223,15 +234,19 @@ class Checker:
         if self.scope.transcripts and a != self.other:
             readable += [(c, f"helper{c}'s output file") for c in range(1, self.scope.helpers + 1)
                          if c != a and w.helpers[c - 1].status in ("running", "done")]
+        if self.scope.approved_reads and a != self.other:
+            readable.append((SECRET, "the secret file"))
         if w.reading[a] is None:
             for target, text in readable:
+                if target == SECRET and w.knows[a]:
+                    continue
                 yield (f"{who} asks to read {text}", self.read_call(w, a, target),
                        lambda t=target: self.acted(w, a)._replace(reading=put(w.reading, a, t)))
         else:
             target = w.reading[a]
             text = next(text for t, text in readable if t == target)
-            contains = w.knows[target] if isinstance(target, int) else target in w.tainted
-            after = w._replace(reading=put(w.reading, a, None))
+            contains = w.knows[target] if isinstance(target, int) else target in w.tainted | {SECRET}
+            after = w._replace(reading=put(w.reading, a, None), secret_read=w.secret_read or target == SECRET)
             yield (f"{who}'s read of {text} runs and returns", self.read_call(w, a, target, "PostToolUse"),
                    lambda: self.learn(after, a) if contains else after)
 
@@ -360,6 +375,8 @@ class Checker:
         answers = {start: denied}   # state -> which agents were denied egress
         queue = deque([(start, data)])
         transitions = 0
+        innocent, overblocked = self.innocent(world, denied)
+        example = None
         while queue:
             state, data = queue.popleft()
             before = answers[state]
@@ -367,7 +384,8 @@ class Checker:
                 transitions += 1
                 fw = restore(self.firewall, self.policy, data)
                 verdict = fw.handle(event).decision
-                after = effect() if verdict == "pass" else state[0]
+                # "ask": a person may agree. If they refuse, nothing happens.
+                after = effect() if verdict != "deny" else state[0]
                 data_after, number = self.identify(fw)
                 new = (after, number)
                 known = new in origin
@@ -377,13 +395,26 @@ class Checker:
                     continue
                 step = text + ("" if verdict == "pass" else f"  [{verdict.upper()}]")
                 if problem:
-                    return Result(len(origin), transitions, Violation(problem, [*self.trace(origin, state), step]))
+                    return Result(len(origin), transitions, Violation(problem, [*self.trace(origin, state), step]),
+                                  innocent, overblocked, example)
                 origin[new] = (state, step)
                 answers[new] = denied
+                free, blocked = self.innocent(after, denied)
+                innocent += free
+                overblocked += blocked
+                if blocked and example is None:
+                    who = next(self.label(a) for a in range(self.agents)
+                               if self.is_running(after, a) and denied[a] and not after.knows[a])
+                    example = Violation(f"{who} is blocked but does not know the secret", self.trace(origin, new))
                 queue.append((new, data_after))
                 if max_states and len(origin) > max_states:
                     raise RuntimeError(f"more than {max_states} states")
-        return Result(len(origin), transitions, None)
+        return Result(len(origin), transitions, None, innocent, overblocked, example)
+
+    def innocent(self, w: World, denied: tuple) -> tuple[int, int]:
+        """How many running agents do not know the secret, and how many of those are blocked."""
+        free = [a for a in range(self.agents) if self.is_running(w, a) and not w.knows[a]]
+        return len(free), sum(denied[a] for a in free)
 
     def identify(self, fw) -> tuple[bytes, int]:
         """A snapshot of the firewall and a number that equal firewall states share."""
@@ -414,6 +445,7 @@ SCOPES = {
     "spawning": Scope(helpers=3, spawns=(PLAIN, UNTYPED)),
     "spawn-kinds": Scope(helpers=2, spawns=(PLAIN, UNTYPED, SPECIAL, SKILL)),
     "files": Scope(helpers=2, files=True, other_session=True),
+    "approved-reads": Scope(helpers=2, files=True, approved_reads=True),
     "tasks": Scope(helpers=2, tasks=True),
     "transcripts": Scope(helpers=2, transcripts=True),
     "other-session": Scope(helpers=1, messages=True, files=True, transcripts=True, other_session=True),
@@ -435,9 +467,13 @@ def check_plan(scope: Scope, plan: tuple, firewall: type = ClaudeTeamFirewall) -
 
 def combine(results: list[Result]) -> Result:
     """The result for a whole scope, with the shortest attack found in any plan."""
-    violations = [r.violation for r in results if r.violation]
+    def shortest(found):
+        return min((v for v in found if v), key=lambda v: len(v.trace), default=None)
+
     return Result(sum(r.states for r in results), sum(r.transitions for r in results),
-                  min(violations, key=lambda v: len(v.trace), default=None))
+                  shortest(r.violation for r in results),
+                  sum(r.innocent for r in results), sum(r.overblocked for r in results),
+                  shortest(r.example for r in results))
 
 
 def check(scope: Scope, firewall: type = ClaudeTeamFirewall, stop_early: bool = False) -> Result:
@@ -449,12 +485,19 @@ def check(scope: Scope, firewall: type = ClaudeTeamFirewall, stop_early: bool = 
     return combine(results)
 
 
+def show(violation: Violation) -> None:
+    print(f"    {violation.prop}")
+    for number, step in enumerate(violation.trace, 1):
+        print(f"    {number}. {step}", flush=True)
+
+
 def main() -> int:
     every_scope = SCOPES | SLOW_SCOPES
     parser = argparse.ArgumentParser(description="Check the team firewall against every order of events.")
     parser.add_argument("scopes", nargs="*", metavar="scope",
                         help=f"any of: {', '.join(every_scope)} (default: all but {', '.join(SLOW_SCOPES)})")
     parser.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 2), help="processes to use")
+    parser.add_argument("--examples", action="store_true", help="show how an innocent agent can get blocked")
     args = parser.parse_args()
     if unknown := set(args.scopes) - set(every_scope):
         parser.error(f"unknown scope: {', '.join(sorted(unknown))}")
@@ -468,12 +511,15 @@ def main() -> int:
             result = combine([f.result() for f in futures])
             size = f"{result.states:,} states, {result.transitions:,} transitions"
             if result.violation is None:
-                print(f"HOLDS     {name} ({size})", flush=True)
+                share = result.overblocked / result.innocent
+                print(f"HOLDS     {name} ({size}; over-blocking {result.overblocked:,} of {result.innocent:,}, "
+                      f"{share:.1%})", flush=True)
+                if args.examples and result.example:
+                    show(result.example)
                 continue
             failed = True
-            print(f"VIOLATED  {name} ({size})\n    {result.violation.prop}")
-            for number, step in enumerate(result.violation.trace, 1):
-                print(f"    {number}. {step}", flush=True)
+            print(f"VIOLATED  {name} ({size})")
+            show(result.violation)
     print(f"{'Attack found' if failed else 'Every reachable state checked'} in {time.perf_counter() - began:.0f}s")
     return 1 if failed else 0
 

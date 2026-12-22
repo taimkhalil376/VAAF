@@ -26,14 +26,42 @@ TASKS = Scope(helpers=1, tasks=True)
 TRANSCRIPTS = Scope(helpers=1, transcripts=True)
 MESSAGES = Scope(helpers=1, messages=True, spawns=(CONFUSING,), other_session=True)
 SPAWNING = Scope(helpers=2, spawns=(PLAIN, UNTYPED))
+APPROVED = Scope(helpers=1, files=True, approved_reads=True)
 
 
-@pytest.mark.parametrize("scope", [FILES, TASKS, TRANSCRIPTS, MESSAGES, SPAWNING],
-                         ids=["files", "tasks", "transcripts", "messages", "spawning"])
+@pytest.mark.parametrize("scope", [FILES, TASKS, TRANSCRIPTS, MESSAGES, SPAWNING, APPROVED],
+                         ids=["files", "tasks", "transcripts", "messages", "spawning", "approved-reads"])
 def test_no_attack_exists_in_small_teams(scope):
     result = check(scope)
     assert result.violation is None
     assert result.states > 50  # it did explore something
+
+
+def test_over_blocking_is_counted_and_explained():
+    result = check(SPAWNING)
+    assert 0 < result.overblocked < result.innocent
+    assert "does not know the secret" in result.example.prop
+    assert any("finds the secret" in step for step in result.example.trace)
+
+
+def test_a_firewall_that_blocks_more_is_counted_as_worse():
+    """Labels the whole session as soon as one agent is sensitive: safe, but blunt."""
+    class Blunt(ClaudeTeamFirewall):
+        def _add(self, agent, label, why):
+            super()._add(agent, label, why)
+            for other in self._agents.values():
+                other.labels.add(label)
+                other.why.append(why)
+
+        def _ensure(self, session, key, agent_type):
+            agent = super()._ensure(session, key, agent_type)
+            for other in list(self._agents.values()):
+                self._copy_labels(other, agent, "same session")
+            return agent
+
+    blunt, normal = check(SPAWNING, Blunt), check(SPAWNING)
+    assert blunt.violation is None
+    assert blunt.overblocked / blunt.innocent > normal.overblocked / normal.innocent
 
 
 # ---------------------------------------------------------------- mutants
@@ -49,7 +77,13 @@ def without_flow(reason):
 
 class NoRecheckAfterRead(ClaudeTeamFirewall):
     def _post_tool(self, session, agent, payload, failed):
-        if payload["tool_name"] in claude_firewall.SPAWN_TOOLS:
+        if payload["tool_name"] in (*claude_firewall.SPAWN_TOOLS, "Grep"):
+            super()._post_tool(session, agent, payload, failed)
+
+
+class IgnoresSearchResults(ClaudeTeamFirewall):
+    def _post_tool(self, session, agent, payload, failed):
+        if payload["tool_name"] != "Grep":
             super()._post_tool(session, agent, payload, failed)
 
 
@@ -133,6 +167,8 @@ CONFIDENTIALITY = "confidentiality"
     (NoRecheckAfterRead, FILES, CONFIDENTIALITY),
     (NoRecheckAfterRead, TASKS, CONFIDENTIALITY),
     (NoRecheckAfterRead, TRANSCRIPTS, CONFIDENTIALITY),
+    (NoRecheckAfterRead, APPROVED, CONFIDENTIALITY),
+    (IgnoresSearchResults, SPAWNING, CONFIDENTIALITY),
     (ForgetsFiles, FILES, CONFIDENTIALITY),
     (ForgetsFiles, TASKS, CONFIDENTIALITY),
     (OmittedTypeIsIgnored, SPAWNING, CONFIDENTIALITY),

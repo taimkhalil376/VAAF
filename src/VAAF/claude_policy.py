@@ -18,6 +18,17 @@ POLICY_LIST_KEYS = (
     "mcp_allowed_when_sensitive",
 )
 DECISIONS = ("deny", "ask")
+# Optional, so that older policy files keep working and keep their meaning.
+OPTIONAL_LIST_KEYS = (
+    "sensitive_names",  # like sensitive_paths, but not for code_files
+    "code_files",       # source code and docs: src/secrets_manager.py is about secrets, it holds none
+    "never_sensitive",  # file names that are safe wherever they are, such as .env.example
+)
+# What happens when an agent asks to open a sensitive file:
+#   deny   refuse; the agent never sees the secret, so it can go on working
+#   ask    let a person decide; the agent becomes sensitive if the read goes ahead
+#   track  allow, and treat the agent as sensitive from then on
+SENSITIVE_READS = ("deny", "ask", "track")
 
 READ_PATH_FIELDS = {"Read": ("file_path",), "Grep": ("path", "glob"), "NotebookRead": ("notebook_path",)}
 WRITE_PATH_FIELDS = {
@@ -45,10 +56,13 @@ SHELL_METACHARACTERS = set(";&|<>$`(){}\n\r\\")
 def validate_claude_policy(policy: dict) -> bool:
     if not isinstance(policy, dict):
         return False
-    if set(policy) != set(POLICY_LIST_KEYS) | {"decision"}:
+    required = set(POLICY_LIST_KEYS) | {"decision"}
+    if not required <= set(policy) <= required | set(OPTIONAL_LIST_KEYS) | {"sensitive_read"}:
         return False
-    for key in POLICY_LIST_KEYS:
-        values = policy[key]
+    if policy.get("sensitive_read", "track") not in SENSITIVE_READS:
+        return False
+    for key in (*POLICY_LIST_KEYS, *OPTIONAL_LIST_KEYS):
+        values = policy.get(key, [])
         if not isinstance(values, list):
             return False
         if not all(isinstance(v, str) and v.strip() for v in values):
@@ -81,11 +95,15 @@ def is_sensitive_path(path: str, policy: dict) -> bool:
         return False
     full = normalize_path(path)
     name = posixpath.basename(full)
-    for pattern in policy["sensitive_paths"]:
-        pattern = pattern.lower()
-        if fnmatchcase(name, pattern) or fnmatchcase(full, pattern):
-            return True
-    return False
+
+    def matches(key: str, *candidates: str) -> bool:
+        return any(fnmatchcase(c, pattern.lower()) for pattern in policy.get(key, []) for c in candidates)
+
+    if matches("never_sensitive", name):
+        return False
+    if matches("sensitive_paths", name, full):
+        return True
+    return matches("sensitive_names", name, full) and not matches("code_files", name)
 
 
 def paths_in(tool: str, tool_input: dict, fields: dict) -> list[str]:
@@ -99,7 +117,7 @@ def paths_in(tool: str, tool_input: dict, fields: dict) -> list[str]:
 def read_paths(tool: str, tool_input: dict) -> list[str]:
     """Paths whose contents this call shows to the agent."""
     if tool in COMMAND_TOOLS:
-        return shell_words(tool_input.get("command"))
+        return file_words(tool_input.get("command"))
     return paths_in(tool, tool_input, READ_PATH_FIELDS)
 
 
@@ -128,6 +146,79 @@ def shell_words(command) -> list[str]:
             words.append(piece[2:])
         words.append(piece.rstrip("*?"))
     return [word for word in dict.fromkeys(words) if word]
+
+
+# Anything that could make the shell see different words than shlex does. A command
+# containing one of these is scanned in full.
+_HARD_TO_PARSE = set("$`\\\n\r(){}\u2018\u2019\u201c\u201d")
+_DISCARDED_ERRORS = re.compile(r"\s2>(?:/dev/null|&1)(?=\s|$)")
+_NAMES_ONLY = ("ls", "mkdir", "touch")            # show or create names, never contents
+_FILTERS = ("grep", "head", "tail", "wc", "sort", "uniq")
+_COMMIT_FLAGS = {"-a", "--all", "--amend", "--no-edit", "--allow-empty", "-q", "--quiet"}
+_COMMIT_MESSAGE = {"-m", "-am", "--message"}
+_SEARCH_FLAGS = re.compile(r"-[rRnilwcoEFsvx]+|--(?:include|exclude|exclude-dir|color)=.*")
+
+
+def file_words(command) -> list[str]:
+    """The words of a command that could be files whose contents it uses. Leaves out
+    words that clearly are not: a commit message, a search pattern, names given to `ls`.
+    When in doubt, every word counts."""
+    if not isinstance(command, str):
+        return []
+    segments = _split_command(command)
+    if segments is None:
+        return shell_words(command)
+    return shell_words(" ".join(word for segment in segments for word in segment))
+
+
+def _split_command(command: str) -> list[list[str]] | None:
+    """The command's parts without their harmless words, or None if it is not simple."""
+    if any(ch in _HARD_TO_PARSE for ch in command):
+        return None
+    lexer = shlex.shlex(_DISCARDED_ERRORS.sub(" ", command), posix=True, punctuation_chars=";&|<>")
+    lexer.whitespace_split = True
+    lexer.commenters = ""
+    try:
+        tokens = list(lexer)
+    except ValueError:
+        return None
+    pipelines = [[[]]]
+    for token in tokens:
+        if token in (";", "&&", "||"):
+            pipelines.append([[]])
+        elif token == "|":
+            pipelines[-1].append([])
+        elif token and set(token) <= set(";&|<>"):
+            return None  # a redirection or a background job
+        else:
+            pipelines[-1][-1].append(token)
+    result = []
+    for pipeline in pipelines:
+        # `ls .env | xargs cat` opens the file, so output may only go into plain filters.
+        contained = all(part and part[0] in _FILTERS for part in pipeline[1:])
+        result += [_without_harmless_words(part) if contained else part for part in pipeline]
+    return result
+
+
+def _without_harmless_words(words: list[str]) -> list[str]:
+    if words[:1] and words[0] in _NAMES_ONLY or words == ["gh", "secret", "list"]:
+        return []
+    if words[:2] == ["git", "commit"]:
+        kept, rest = [], iter(words[2:])
+        for word in rest:
+            if word in _COMMIT_MESSAGE:
+                next(rest, None)
+            elif word.startswith("-") and word not in _COMMIT_FLAGS and not word.startswith("--message="):
+                return words  # such as -F, which reads a file
+            elif not word.startswith("-"):
+                kept.append(word)
+        return kept
+    if words[:1] and words[0] in ("grep", "rg"):
+        flags = [w for w in words[1:] if w.startswith("-")]
+        if all(_SEARCH_FLAGS.fullmatch(flag) for flag in flags):
+            others = [w for w in words[1:] if not w.startswith("-")]
+            return flags + others[1:]  # the first one is the pattern
+    return words
 
 
 _UNCERTAIN_LOCATION = re.compile(
