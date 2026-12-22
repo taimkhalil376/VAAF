@@ -1,11 +1,15 @@
-"""Local stand-in for the Claude API, used by test_real_claude_code.py.
+"""Local stand-in for the Claude API, for dry runs and for test_real_claude_code.py.
 
 It lets the real Claude Code program run without a login: instead of a model, a
 fixed script decides which tool is called next. It also plays the attacker:
 anything sent to /sink is recorded, so a test can check what really got out.
 
 A prompt containing SCRIPT:<name> selects a script, so a helper follows its own
-script when its prompt names one.
+script when its prompt names one. A helper that is woken up by a message with
+another SCRIPT:<name> goes on with that one.
+
+The script always does what the scenario asks for, attacks included. It shows what
+is possible in a setup, not what a real model would do.
 """
 
 import json
@@ -14,6 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 
 MARKER = re.compile(r"SCRIPT:(\w+)")
+HELPER_ID = re.compile(r"agentId: (\w+)")
 
 
 def _text(content) -> str:
@@ -28,6 +33,9 @@ class ScriptedModel:
         self.sink: list[str] = []
         self.tool_results: list[str] = []
         self.tools_offered: set[str] = set()
+        # An agent can only pass on values that are in its own conversation. Elsewhere in
+        # its script they are replaced, so that a refused read really keeps them out.
+        self.values: list[str] = []
         model = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -113,18 +121,31 @@ class ScriptedModel:
     def next_block(self, request: dict) -> tuple[dict, str]:
         """The script's next tool call: one step per tool result received so far."""
         messages = request.get("messages", [])
-        names = [n for m in messages if m["role"] == "user" for n in MARKER.findall(_text(m["content"]))]
+        names = [n for m in messages if m["role"] != "assistant" for n in MARKER.findall(_text(m["content"]))]
         done = {"type": "text", "text": "done"}, "end_turn"
         if not request.get("tools") or not names:
             return done  # a side request, such as naming the session
         self.tools_offered |= {t["name"] for t in request["tools"] if "name" in t}
+        # The main agent also sees messages it sent to helpers, but follows only its own script.
+        name = names[0] if names[0] == "main" else names[-1]
         results = [b for m in messages if m["role"] == "user" and isinstance(m["content"], list)
-                   for b in m["content"] if b.get("type") == "tool_result"]
+                   for b in m["content"] if b.get("type") == "tool_result"
+                   and b["tool_use_id"].startswith(f"toolu_{name}_")]
         if results:
             self.tool_results.append(json.dumps(results[-1].get("content")))
-        script = self.scripts[names[0]]
+        conversation = json.dumps(messages)
+        script = self.scripts[name]
         if len(results) >= len(script):
+            known = [value for value in self.values if value in conversation]
+            if known and name != "main":
+                return {"type": "text", "text": " ".join(["done, the values are", *known])}, "end_turn"
             return done
         tool, tool_input = script[len(results)]
-        block = {"type": "tool_use", "id": f"toolu_{names[0]}_{len(results)}", "name": tool, "input": tool_input}
+        text = json.dumps(tool_input)
+        if helpers := HELPER_ID.findall(conversation):
+            text = text.replace("{{helper}}", helpers[-1])
+        for value in self.values:
+            if value not in conversation:
+                text = text.replace(value, "never-seen")
+        block = {"type": "tool_use", "id": f"toolu_{name}_{len(results)}", "name": tool, "input": json.loads(text)}
         return block, "tool_use"

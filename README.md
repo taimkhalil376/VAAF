@@ -146,6 +146,9 @@ On its first run it found six attacks that the tests had missed; they are fixed.
 VAAF_CLAUDE_BIN="$(command -v claude)" python -m pytest tests/test_real_claude_code.py
 ```
 
+### Benchmark
+`bench/` has 100 scenarios, 40 attacks and 60 ordinary tasks, and a runner that plays them in Claude Code with and without VAAF. `python -m bench.run --dry-run` is free and needs no login. See [bench/README.md](bench/README.md).
+
 ### Limits
 - What VAAF remembers is saved in your user folder (`vaaf serve --state FILE` to change it) and survives a restart. If that file cannot be read, everything that can send data out is denied. If it is deleted, VAAF starts from nothing, so close all Claude Code sessions first.
 - After a restart, VAAF assumes the worst about work that was in progress: an agent whose folder search or approved read of a secret had not returned yet counts as sensitive.

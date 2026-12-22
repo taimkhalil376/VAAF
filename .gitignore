@@ -34,3 +34,6 @@ Thumbs.db
 # Audit logs
 *.jsonl
 vaaf_hook_events.jsonl
+
+# Benchmark runs with the scripted model are not results
+bench/results/dry-*/

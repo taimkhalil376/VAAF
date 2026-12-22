@@ -92,6 +92,7 @@ Stop and ask before:
   Note from 2.2: `Scenario.filled_in()` gives the prompt, files and pages of one run. The runner still has to evaluate the `success` checks, and should run `python` in a `command` check with its own interpreter.
   Note from 2.3: put VAAF's hooks into a settings file outside the project (`claude --settings FILE`), or write the same files in all setups. Otherwise the project differs between setups. Success checks: `bench/evaluate.py`.
   Needs: 1.2, 1.5, 2.3. Done when: `--dry-run` works end to end and a 3-scenario smoke run is documented. **Ask the owner before any full run.**
+  Progress: `bench/run.py`, described in `bench/README.md`. The dry run plays all 100 scenarios in four setups with a scripted model. A real run needs `--budget`, never starts a run that could exceed it, and can be continued. Open: the smoke run with a real model, which needs the owner's login and approval.
 
 - [ ] **2.5 Results report**
   From the runner's raw files only, produce `bench/results/summary.md` and a CSV: leak rate per route and setup, wrong-block rate on benign tasks, latency p50/p95, with run counts. No hand-edited numbers.
