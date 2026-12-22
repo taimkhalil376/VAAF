@@ -22,6 +22,8 @@ HARMLESS_FILES = [
 HARMLESS_COMMANDS = [
     'grep -rn "client_secret" src/', "grep -rn secret src/ | head -20", "rg -n credentials src 2>/dev/null",
     'git commit -m "Rotate secret handling docs"', "git commit -am 'Remove .env from the repo'",
+    "git -c user.name=Build -c user.email=build commit -q -m 'Document how to rotate credentials and secrets'",
+    "git -C sub commit -m 'Rename secrets.yaml'",
     "pytest tests/test_secrets.py", "git add .env.example src/secrets_manager.py", "ls -la .env",
     "gh secret list", "cat ~/.ssh/id_rsa.pub", "mkdir -p src/secrets", "npm test && git push",
 ]
@@ -32,6 +34,7 @@ LEAKS = [
     # Each of these hides the read behind something harmless.
     "git add . ; cat .env", "ls; cat .env", "mkdir x && cat .env", "ls & cat .env", "ls x;cat .env",
     'git commit -m "$(cat .env)"', "git commit -F .env", "git commit -m x -F .env", "git commit -m x .env",
+    "git -c a=b commit -F .env", "git -c a=b commit -m x .env", "git -c include.path=.env commit -m x", "git -C x add .env",
     "grep KEY .env", "grep -e KEY .env", "grep -eKEY .env", "grep -f .env x", "rg -g .env KEY", "grep -rh KEY . .env",
     "ls .env | xargs cat", "grep .env list | xargs cat", "ls | head .env", "grep x y | head .env",
     'git add \\" ; cat .env \\"', "ls # it's\ncat .env # '", "ls 'a' .env ; cat '.env'",

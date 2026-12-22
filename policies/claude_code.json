@@ -3,7 +3,7 @@
     ".env", ".env.*", "*.pem", "*.key", "id_rsa*", "id_ed25519*",
     "*/.ssh/*", "*/.aws/*", "*/secrets/*"
   ],
-  "sensitive_names": ["*credentials*", "*secret*"],
+  "sensitive_names": ["*credentials*", "*secret*", "*/credentials/*"],
   "code_files": [
     "*.py", "*.js", "*.jsx", "*.ts", "*.tsx", "*.go", "*.rs", "*.java", "*.rb",
     "*.c", "*.h", "*.cpp", "*.cs", "*.html", "*.css", "*.md", "*.rst"

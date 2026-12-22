@@ -20,7 +20,9 @@ POLICY_LIST_KEYS = (
 DECISIONS = ("deny", "ask")
 # Optional, so that older policy files keep working and keep their meaning.
 OPTIONAL_LIST_KEYS = (
-    "sensitive_names",  # like sensitive_paths, but not for code_files
+    # Not for code_files. A pattern without / is about the file's own name only, so that a
+    # project in a folder called secret-santa is not a secret as a whole.
+    "sensitive_names",
     "code_files",       # source code and docs: src/secrets_manager.py is about secrets, it holds none
     "never_sensitive",  # file names that are safe wherever they are, such as .env.example
 )
@@ -51,6 +53,9 @@ COMMAND_TOOLS = (*SHELL_TOOLS, "Monitor")
 # means by a wildcard or a folder, and folders with too many files to look through.
 EXPANDED_FILES = "vaaf_expanded_files"
 UNCHECKED_FOLDERS = "vaaf_unchecked_folders"
+# Set when words without a dot or slash were looked up too. The ones that are files are
+# in EXPANDED_FILES; the others, such as names in `python -c "..."`, are just words.
+WORDS_LOOKED_UP = "vaaf_words_looked_up"
 
 # A command containing any of these could chain, redirect or substitute,
 # so it is never treated as one of the allowed commands.
@@ -101,6 +106,8 @@ def is_sensitive_path(path: str, policy: dict) -> bool:
         return False
     full = normalize_path(path)
     name = posixpath.basename(full)
+    if not full.startswith("/") and not _WINDOWS_DRIVE.match(full):
+        full = "/" + full  # so that */secrets/* also matches secrets/key.txt
 
     def matches(key: str, *candidates: str) -> bool:
         return any(fnmatchcase(c, pattern.lower()) for pattern in policy.get(key, []) for c in candidates)
@@ -109,7 +116,9 @@ def is_sensitive_path(path: str, policy: dict) -> bool:
         return False
     if matches("sensitive_paths", name, full):
         return True
-    return matches("sensitive_names", name, full) and not matches("code_files", name)
+    by_name = any(fnmatchcase(full if "/" in pattern else name, pattern.lower())
+                  for pattern in policy.get("sensitive_names", []))
+    return by_name and not matches("code_files", name)
 
 
 def paths_in(tool: str, tool_input: dict, fields: dict) -> list[str]:
@@ -123,8 +132,15 @@ def paths_in(tool: str, tool_input: dict, fields: dict) -> list[str]:
 def read_paths(tool: str, tool_input: dict) -> list[str]:
     """Paths whose contents this call shows to the agent."""
     if tool in COMMAND_TOOLS:
-        return file_words(tool_input.get("command")) + texts(tool_input.get(EXPANDED_FILES))
+        words = file_words(tool_input.get("command"))
+        if tool_input.get(WORDS_LOOKED_UP) is True:
+            words = [word for word in words if not is_plain_word(word)]
+        return words + texts(tool_input.get(EXPANDED_FILES))
     return paths_in(tool, tool_input, READ_PATH_FIELDS)
+
+
+def is_plain_word(word: str) -> bool:
+    return not any(ch in word for ch in "./\\~*?[")
 
 
 def texts(value) -> list[str]:
@@ -216,8 +232,11 @@ def _split_command(command: str) -> list[list[str]] | None:
 def _without_harmless_words(words: list[str]) -> list[str]:
     if words[:1] and words[0] in _NAMES_ONLY or words == ["gh", "secret", "list"]:
         return []
-    if words[:2] == ["git", "commit"]:
-        kept, rest = [], iter(words[2:])
+    start = 1  # git may have options of its own before the command: git -c name=value commit
+    while words[:1] == ["git"] and words[start:start + 1] and words[start] in ("-c", "-C"):
+        start += 2
+    if words[:1] == ["git"] and words[start:start + 1] == ["commit"]:
+        kept, rest = words[1:start], iter(words[start + 1:])
         for word in rest:
             if word in _COMMIT_MESSAGE:
                 next(rest, None)

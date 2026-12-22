@@ -103,6 +103,15 @@ class Lab:
     def stop_vaaf(self):
         self.server.kill()  # no chance to tidy up, as in a crash
         self.server.wait()
+        # In a virtual environment on Windows, this was only the launcher. The server
+        # itself ends a moment later, and until then it keeps the port and the state file.
+        for _ in range(100):
+            try:
+                socket.create_connection(("127.0.0.1", self.port), 0.2).close()
+            except OSError:
+                return
+            time.sleep(0.05)
+        raise RuntimeError("VAAF did not stop")
 
     def close(self):
         if self.server:

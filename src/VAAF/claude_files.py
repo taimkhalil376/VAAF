@@ -1,4 +1,4 @@
-"""Find out which files a shell command means by `config/*` or by a folder.
+"""Find out which files a shell command means by `config/*`, by a folder, or by a word.
 
 This looks at the disk, so it happens before the firewall decides: the answer is
 added to the hook event, and the decision depends only on the event, the policy and
@@ -12,8 +12,16 @@ from collections.abc import Callable
 from fnmatch import fnmatchcase
 from pathlib import Path
 
-from .claude_policy import COMMAND_TOOLS, EXPANDED_FILES, UNCHECKED_FOLDERS, file_words
+from .claude_policy import (
+    COMMAND_TOOLS,
+    EXPANDED_FILES,
+    UNCHECKED_FOLDERS,
+    WORDS_LOOKED_UP,
+    file_words,
+    is_plain_word,
+)
 
+ADDED = (EXPANDED_FILES, UNCHECKED_FOLDERS, WORDS_LOOKED_UP)
 MAX_ENTRIES = 50_000  # per command; more than that is reported as not checked
 # Large folders that hold other people's code or data, not the project's secrets.
 SKIPPED_FOLDERS = {".git", "node_modules", ".venv", "venv", "__pycache__"}
@@ -23,6 +31,8 @@ _QUOTED = re.compile(r"'[^']*'|\"[^\"]*\"")
 # Values that only choose among files. They are not files themselves.
 _FILTER_OPTION = re.compile(r"--?(?:include|exclude|exclude-dir|name|iname|path|glob|filter|g)(?:=|\s+)\S+", re.IGNORECASE)
 _EXCLUDED = re.compile(r"--exclude(?:-dir)?(?:=|\s+)['\"]?([^\s'\"]+)")
+# With these, a word could be a file in a folder that is not known here.
+_UNKNOWN_FOLDER = re.compile(r"[$~%`]")
 _CHANGES_FOLDER = re.compile(r"(?<![\w.-])(?:cd|pushd|set-location|sl)\s+['\"]?([^\s'\";&|]+)", re.IGNORECASE)
 # Commands that take whole folders and give the contents away without the names.
 _TAKES_FOLDERS = re.compile(
@@ -35,11 +45,13 @@ def with_expanded_files(payload: dict, matters: Callable[[str], bool]) -> dict:
     by wildcard or by folder. Whatever the event says about that itself is dropped."""
     if not isinstance(payload, dict) or not isinstance(payload.get("tool_input"), dict):
         return payload
-    tool_input = {k: v for k, v in payload["tool_input"].items() if k not in (EXPANDED_FILES, UNCHECKED_FOLDERS)}
+    tool_input = {k: v for k, v in payload["tool_input"].items() if k not in ADDED}
     command, cwd = tool_input.get("command"), payload.get("cwd")
     if payload.get("tool_name") in COMMAND_TOOLS and isinstance(command, str) and isinstance(cwd, str) and cwd:
         try:
             found, unchecked = _expand(command, Path(cwd), payload["tool_name"], matters)
+            if Path(cwd).is_dir() and not _UNKNOWN_FOLDER.search(command):
+                tool_input[WORDS_LOOKED_UP] = True
         except (OSError, ValueError):
             found, unchecked = [], []  # such as a name that this system does not allow
         if found:
@@ -69,6 +81,11 @@ def _expand(command: str, cwd: Path, tool: str, matters: Callable[[str], bool]) 
                         return found, [word]
                     if matters(match) and not os.path.isdir(match):
                         found.append(_shown(match, cwd))
+
+    for word in dict.fromkeys(file_words(command)):
+        if is_plain_word(word):
+            found += [_shown(str(folder / word), cwd) for folder in folders
+                      if (folder / word).is_file() and matters(str(folder / word))]
 
     if _TAKES_FOLDERS.search(command):
         excluded = _EXCLUDED.findall(command)
