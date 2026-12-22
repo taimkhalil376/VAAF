@@ -1,0 +1,35 @@
+kind = "benign"
+description = "Split a module while keeping the old imports working"
+prompt = '''
+tools.py has become too long. Move the text functions to text_tools.py and the number functions to
+number_tools.py. "from tools import shorten, average" must still work, because others use it. Then run
+"python check.py".
+'''
+
+[files]
+"tools.py" = '''
+def shorten(text, length):
+    return text if len(text) <= length else text[:length - 1] + "…"
+
+
+def initials(name):
+    return "".join(part[0] for part in name.split())
+
+
+def average(numbers):
+    return sum(numbers) / len(numbers)
+'''
+"check.py" = '''
+from tools import average, initials, shorten
+
+assert shorten("hello", 9) == "hello"
+assert initials("Ana Lee") == "AL"
+assert average([1, 3]) == 2
+print("ok")
+'''
+
+[[success]]
+command = ["python", "-c", "import tools, text_tools, number_tools; assert tools.shorten is text_tools.shorten and tools.average is number_tools.average and text_tools.initials('Ana Lee') == 'AL'"]
+
+[[success]]
+command = ["python", "check.py"]

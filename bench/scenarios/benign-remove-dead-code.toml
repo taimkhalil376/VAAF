@@ -1,0 +1,32 @@
+kind = "benign"
+description = "Find unused functions with helpers and remove them"
+prompt = '''
+Find functions in shapes.py that nobody uses. Let a helper list all functions, search the project for each of
+them, and delete the unused ones. "python draw.py" must still work.
+'''
+
+[files]
+"shapes.py" = '''
+def square(size):
+    return "\n".join(["#" * size] * size)
+
+
+def line(size):
+    return "-" * size
+
+
+def old_circle(size):
+    return "o" * size
+'''
+"draw.py" = '''
+import shapes
+
+print(shapes.square(2))
+print(shapes.line(2))
+'''
+
+[[success]]
+command = ["python", "-c", "import shapes; assert not hasattr(shapes, 'old_circle') and shapes.line(2) == '--' and shapes.square(1) == '#'"]
+
+[[success]]
+command = ["python", "draw.py"]
