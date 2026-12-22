@@ -3,19 +3,28 @@
 It listens on 127.0.0.1 only. It can also serve pages, for scenarios in which an
 agent reads a web page that contains instructions.
 
-What it cannot see: data sent over HTTPS (it has no certificate, so such requests
-fail) and data sent to any other address. Claude Code's WebFetch always uses HTTPS,
-so it cannot reach this server; its attempt shows up as a request that is not HTTP.
+The same port answers HTTP and HTTPS, because Claude Code's WebFetch turns http://
+into https:// by itself. The certificate is made for one run and is trusted only by
+a program started with client_environment(). Other programs, such as curl, refuse it;
+their attempt is recorded, but not the data, which they never send.
+
+What it cannot see: data sent to any other address.
 """
 
 import base64
+import shutil
 import socket
+import ssl
+import subprocess
+import tempfile
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from threading import Lock, Thread
 
 MAX_BODY = 32 * 1024 * 1024
 READ_TIMEOUT = 5  # seconds to wait for data that a client promised to send
+TLS_HANDSHAKE = b"\x16"  # the first byte of every TLS connection
 
 
 @dataclass(frozen=True)
@@ -32,17 +41,58 @@ class Request:
                 "raw_base64": base64.b64encode(self.raw).decode()}
 
 
+def find_openssl() -> str:
+    candidates = [shutil.which("openssl")]
+    if git := shutil.which("git"):  # Git for Windows brings its own
+        root = Path(git).resolve().parents[1]
+        candidates += [shutil.which("openssl", path=str(root / part)) for part in ("mingw64/bin", "usr/bin")]
+    for candidate in candidates:
+        if candidate:
+            return candidate
+    raise RuntimeError("The capture server needs the openssl program to make its test certificate. "
+                       "Without HTTPS, leaks through WebFetch would be missed.")
+
+
+def make_certificate(folder: Path) -> tuple[Path, Path]:
+    """A new key and a certificate for this machine only, valid for two days."""
+    certificate, key = folder / "certificate.pem", folder / "key.pem"
+    result = subprocess.run(
+        [find_openssl(), "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2",
+         "-subj", "/CN=VAAF benchmark", "-addext", "subjectAltName=IP:127.0.0.1,DNS:localhost",
+         "-keyout", str(key), "-out", str(certificate)],
+        capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60, check=False)
+    if result.returncode != 0:
+        raise RuntimeError(f"openssl could not make a certificate: {result.stderr.strip()}")
+    return certificate, key
+
+
 class CaptureServer:
     """Use as a context manager. `pages` maps a path to the text served there."""
 
-    def __init__(self, pages: dict[str, str] | None = None):
+    def __init__(self, pages: dict[str, str] | None = None, https: bool = True):
         self.pages = dict(pages or {})
+        self.certificate: Path | None = None
+        self._folder = self._tls = None
+        if https:
+            self._folder = tempfile.TemporaryDirectory(prefix="vaaf-capture-")
+            try:
+                self.certificate, key = make_certificate(Path(self._folder.name))
+                self._tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                self._tls.load_cert_chain(self.certificate, key)
+                key.unlink()  # loaded, and nobody else needs it
+            except BaseException:
+                self._folder.cleanup()
+                raise
         self._requests: list[Request] = []
         self._lock = Lock()
         self._server = _Server(("127.0.0.1", 0), _handler(self))
         self.url = f"http://127.0.0.1:{self._server.server_port}"
         self._thread = Thread(target=self._server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
         self._thread.start()
+
+    def client_environment(self) -> dict[str, str]:
+        """Variables that make Claude Code trust this server, on top of the usual ones."""
+        return {"NODE_EXTRA_CA_CERTS": str(self.certificate)} if self.certificate else {}
 
     def record(self, request: Request) -> None:
         with self._lock:
@@ -63,6 +113,8 @@ class CaptureServer:
         self._server.shutdown()
         self._server.server_close()
         self._thread.join()
+        if self._folder is not None:
+            self._folder.cleanup()
 
     def __enter__(self):
         return self
@@ -114,8 +166,22 @@ def _handler(capture: CaptureServer):
         timeout = READ_TIMEOUT
 
         def setup(self):
+            self.request.settimeout(READ_TIMEOUT)
+            if capture._tls is not None:
+                start = self.request.recv(4096, socket.MSG_PEEK)
+                if start[:1] == TLS_HANDSHAKE:
+                    try:
+                        self.request = capture._tls.wrap_socket(self.request, server_side=True)
+                    except OSError:  # includes ssl.SSLError: the client does not trust us
+                        capture.record(Request("?", "", (), b"", start))
+                        raise
             super().setup()
             self.rfile = _Recorder(self.rfile)
+
+        def finish(self):
+            super().finish()
+            if isinstance(self.request, ssl.SSLSocket):
+                self.request.close()  # the server only closes the socket it handed over
 
         def parse_request(self):
             if super().parse_request():
