@@ -63,6 +63,7 @@ class Scope:
     messages: bool = False    # SendMessage, which also wakes finished helpers
     other_session: bool = False
     approved_reads: bool = False  # agents ask to open the secret file and a person agrees
+    restarts: bool = False        # VAAF restarts at any time and misses events while it is down
 
     def plans(self) -> list[tuple]:
         """Every way to choose, for each helper, how it is started: (spawn, background).
@@ -193,9 +194,11 @@ class Checker:
 
     def read_call(self, world, agent, target, phase="PreToolUse") -> dict:
         if target == TASKS:
-            return self.tool(world, agent, "TaskList", {}, phase, tool_response={})
+            extra = {"tool_use_id": f"read{agent}"} if self.scope.restarts else {}
+            return self.tool(world, agent, "TaskList", {}, phase, tool_response={}, **extra)
+        extra = {"tool_use_id": f"read{agent}"} if self.scope.restarts else {}
         path = {SHARED: "/w/notes.txt", SECRET: "/w/.env"}.get(target) or f"/tmp/tasks/helper{target}.output"
-        return self.tool(world, agent, "Read", {"file_path": path}, phase, tool_response={})
+        return self.tool(world, agent, "Read", {"file_path": path}, phase, tool_response={}, **extra)
 
     # -------------------------------------------------- every possible next step
 
@@ -220,6 +223,16 @@ class Checker:
         for child in range(1, scope.helpers + 1):
             yield from self.lifecycle_steps(w, child)
 
+    def moves(self, w: World) -> Iterator[tuple[str, dict | None, Callable[[], World]]]:
+        """The steps, and with restarts also the steps that VAAF misses (event None)."""
+        yield from self.steps(w)
+        if self.scope.restarts:
+            yield "VAAF restarts", None, lambda: w
+            for text, event, effect in self.steps(w):
+                # Without VAAF no tool call is approved, but everything else goes on.
+                if event["hook_event_name"] != "PreToolUse":
+                    yield f"{text}, while VAAF restarts", None, effect
+
     def object_steps(self, w, a, who):
         targets = []
         if self.scope.files:
@@ -241,7 +254,11 @@ class Checker:
                 if target == SECRET and w.knows[a]:
                     continue
                 yield (f"{who} asks to read {text}", self.read_call(w, a, target),
-                       lambda t=target: self.acted(w, a)._replace(reading=put(w.reading, a, t)))
+                       lambda t=target: self.acted(w, a)._replace(
+                           reading=put(w.reading, a, t),
+                           # After a restart VAAF cannot know whether an approved read has
+                           # finished, so from here on it is not a false alarm to assume so.
+                           secret_read=w.secret_read or (t == SECRET and self.scope.restarts)))
         else:
             target = w.reading[a]
             text = next(text for t, text in readable if t == target)
@@ -277,7 +294,9 @@ class Checker:
         if returns and not h.background and h.status == "done":
             yield (f"{who}'s report reaches {self.label(h.parent)}", returns,
                    lambda: self.deliver_report(self.change(w, child, returned=True), child, h.parent))
-        if h.status == "running":
+        # An agent's turn only ends once its tool calls have returned. The other scopes do
+        # not rely on this, but after a restart it tells which calls are still running.
+        if h.status == "running" and not (self.scope.restarts and w.reading[child] is not None):
             def stop():
                 after = self.change(w, child, status="done", waker=-1, report=w.knows[child])
                 if h.waker >= 0:
@@ -380,10 +399,14 @@ class Checker:
         while queue:
             state, data = queue.popleft()
             before = answers[state]
-            for text, event, effect in self.steps(state[0]):
+            for text, event, effect in self.moves(state[0]):
                 transitions += 1
                 fw = restore(self.firewall, self.policy, data)
-                verdict = fw.handle(event).decision
+                if event is None:
+                    fw._assume_the_worst()  # what the firewall does after loading its state
+                    verdict = "pass"
+                else:
+                    verdict = fw.handle(event).decision
                 # "ask": a person may agree. If they refuse, nothing happens.
                 after = effect() if verdict != "deny" else state[0]
                 data_after, number = self.identify(fw)
@@ -448,10 +471,14 @@ SCOPES = {
     "approved-reads": Scope(helpers=2, files=True, approved_reads=True),
     "tasks": Scope(helpers=2, tasks=True),
     "transcripts": Scope(helpers=2, transcripts=True),
+    "restarts": Scope(helpers=1, files=True, approved_reads=True, restarts=True, other_session=True),
+    "restarts-messages": Scope(helpers=1, messages=True, transcripts=True, tasks=True, approved_reads=True,
+                               restarts=True, spawns=(CONFUSING, SKILL)),
     "other-session": Scope(helpers=1, messages=True, files=True, transcripts=True, other_session=True),
 }
 # Too slow for every run (several minutes each).
 SLOW_SCOPES = {
+    "restarts-all": Scope(helpers=2, files=True, approved_reads=True, restarts=True),
     "messages-all": Scope(helpers=2, messages=True, spawns=(SPECIAL, CONFUSING)),
     "spawning-all": Scope(helpers=3, spawns=(PLAIN, UNTYPED, SPECIAL, SKILL)),
 }

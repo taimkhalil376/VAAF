@@ -35,12 +35,15 @@ Each scope is a complete search over one set of channels between agents.
 | `spawn-kinds` | main + 2 | As above, plus other helper types and helpers started by a skill |
 | `files` | main + 2 + another session | Write and read a shared file |
 | `approved-reads` | main + 2 | Open the secret file with a person's approval; write and read a shared file |
+| `restarts` | main + 1 + another session | Approved reads and a shared file, while VAAF restarts at any moment and misses events |
+| `restarts-messages` | main + 1 | The same with messages, transcripts and the task list |
 | `tasks` | main + 2 | Write and read the shared task list |
 | `transcripts` | main + 2 | Read each other's output files |
 | `messages` | main + 2 | Message each other, including waking finished helpers |
 | `names` | main + 1 + another session | Message by name, message another session, share a file |
 | `other-session` | main + 1 + another session | Messages, files and transcripts combined |
 | `messages-all` (slow) | main + 2 | Messages by id or name, where one helper's name is another's type |
+| `restarts-all` (slow) | main + 2 | As `restarts`, with nested helpers |
 | `spawning-all` (slow) | main + 3 | Every kind of start |
 
 The shipped policy refuses to open a secret file, so in these scopes agents learn the secret by accident, from search results. Reads happen in two steps, approval and execution, with any other event possible in between.
@@ -64,6 +67,8 @@ Blocking an agent that does not know the secret is a cost, not a failure, so the
 | `tasks` | 45.7% |
 | `transcripts` | 43.7% |
 | `other-session` | 22.8% |
+| `restarts` | 45.8% |
+| `restarts-messages` | 69.0% |
 
 **This is not a false-alarm rate.** Every reachable state counts once, however unlikely it is, and in most of them somebody has already read the secret. Use it to compare two versions of the rules on the same scope. How often normal work is blocked has to be measured on real tasks (roadmap 2.5).
 
@@ -94,8 +99,8 @@ This is an exhaustive check of bounded scopes, not a proof for every team. It re
 - **Channels are mostly checked separately.** An attack that needs a combination not listed above would be missed.
 - **Recognising secrets.** The checker assumes that the firewall recognises a secret file and a shared path when it sees one. Path matching and shell parsing are covered by ordinary tests and have known gaps (see the README).
 - **What counts as egress.** Sending is represented by `WebFetch`. Whether everything on the policy's allowed lists is really harmless is a separate question. For example, `git status` can run a program named in `.git/config`.
-- **Hook delivery.** Every event arrives, and Claude Code waits for `PostToolUse` and `SubagentStop` before the result reaches an agent. Only `PreToolUse` and `UserPromptSubmit` are configured to block when VAAF fails.
+- **Hook delivery.** Except for the restart scopes, every event arrives, and Claude Code waits for `PostToolUse` and `SubagentStop` before the result reaches an agent. Only `PreToolUse` and `UserPromptSubmit` are configured to block when VAAF fails.
 - **The model matches Claude Code.** Helper types, output file names, event order and message recipients were compared with Claude Code 2.1.354, but its behaviour can change. The task list tools were disabled in that build, so they were not compared.
-- **One VAAF process that is not restarted**, handling one event at a time.
+- **One VAAF process**, handling one event at a time. The restart scopes restart it between events and let it miss results, finished helpers and started helpers. They assume that no tool call is approved while VAAF is down, and that an agent finishes only after its tool calls have returned. That the saved state is read back correctly is covered by ordinary tests.
 
 The older `FirewallService` (properties P1–P7 in the [threat model](threat_model.md)) is not covered yet.

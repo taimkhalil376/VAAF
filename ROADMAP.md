@@ -42,9 +42,10 @@ Stop and ask before:
   Needs: nothing. Done when: a fresh virtualenv can `pip install .` and run all three, with tests for `init` merging.
   Done: `src/VAAF/cli.py`, `claude_settings.py` and `agent_tree.py`; the example scripts are thin wrappers. A fresh virtualenv with only `pip install .` ran all three and blocked a leak in real Claude Code. uvicorn is now a runtime dependency (owner approved). Limits: no command to remove the hooks yet, `settings.json` with comments is refused, and the policy exists twice (`policies/` and `src/VAAF/policies/`), with a test that keeps them equal.
 
-- [ ] **1.3 Labels survive a restart**
+- [x] **1.3 Labels survive a restart**
   Store agents, labels, file labels and pending spawns in SQLite (standard library only). On restart, state is reloaded. If the store is unreadable, deny egress for every session (fail closed).
   Needs: 1.2. Done when: a test restarts the firewall mid-session and the leak is still blocked.
+  Done: `src/VAAF/claude_state.py`, `vaaf serve --state`. Every change is saved before the answer goes out. Results that arrive while VAAF is down are not seen, so after a restart it assumes the worst about helpers and calls that were still running. The model checker covers restarts at any moment. Limits: a deleted state file looks like a first start, and old sessions are never removed.
 
 - [ ] **1.4 Claude Agent SDK adapter**
   Connect `ClaudeTeamFirewall` to the Python Claude Agent SDK's hooks so an SDK app gets the same verdicts. Share all logic; the adapter only translates events.

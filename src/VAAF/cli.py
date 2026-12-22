@@ -15,6 +15,7 @@ from pathlib import Path
 from .agent_tree import render
 from .claude_firewall import ClaudeTeamFirewall
 from .claude_settings import DEFAULT_PORT, TOKEN_VARIABLE, SettingsError, install
+from .claude_state import StoreBusy
 
 DEFAULT_LOG = "vaaf_hook_events.jsonl"
 MIN_TOKEN_LENGTH = 16
@@ -29,6 +30,17 @@ DENY_EVERYTHING = {
 def shipped_policy() -> dict:
     text = resources.files(__package__).joinpath("policies/claude_code.json").read_text(encoding="utf-8")
     return json.loads(text)
+
+
+def default_state_path() -> Path:
+    """Outside the project, where an agent has no reason to touch it."""
+    if os.environ.get("VAAF_STATE"):
+        return Path(os.environ["VAAF_STATE"])
+    if os.name == "nt":
+        base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+    else:
+        base = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state")
+    return base / "vaaf" / "state.db"
 
 
 def token_help() -> str:
@@ -63,14 +75,18 @@ def serve(args) -> None:
     token = os.environ.get(TOKEN_VARIABLE, "")
     if len(token) < MIN_TOKEN_LENGTH:
         sys.exit(f"vaaf: set {TOKEN_VARIABLE} to a random value of at least {MIN_TOKEN_LENGTH} characters:\n{token_help()}")
-    if args.policy and not args.enforce:
-        sys.exit("vaaf: --policy only has an effect together with --enforce")
+    if (args.policy or args.state) and not args.enforce:
+        sys.exit("vaaf: --policy and --state only have an effect together with --enforce")
 
     firewall = None
     if args.enforce:
+        state = args.state or default_state_path()
         try:
             policy = json.loads(args.policy.read_text(encoding="utf-8-sig")) if args.policy else shipped_policy()
-            firewall = ClaudeTeamFirewall(policy)
+            firewall = ClaudeTeamFirewall(policy, state)
+        except StoreBusy:
+            sys.exit(f"vaaf: another `vaaf serve` is using {state}. Stop it first, or give this one its own "
+                     "file with --state.")
         except (OSError, ValueError) as error:
             sys.exit(f"vaaf: cannot use the policy {args.policy}: {error}")
 
@@ -83,6 +99,11 @@ def serve(args) -> None:
 
     app = create_app(FirewallService(DENY_EVERYTHING), {token: "claude_code"},
                      hook_log=HookLog(args.log), claude_firewall=firewall)
+    if firewall and firewall.state_problem:
+        print(f"vaaf: WARNING: cannot read the saved state: {firewall.state_problem}\n"
+              "VAAF does not know which agents have seen a secret, so it denies everything that can send data out.\n"
+              "To start over, close every Claude Code session, move that file away and run `vaaf serve` again.",
+              file=sys.stderr, flush=True)
     mode = "ENFORCING" if firewall else "log only"
     print(f"VAAF ({mode}) on http://127.0.0.1:{args.port} -> {args.log}", flush=True)
     uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
@@ -130,6 +151,8 @@ def main(argv: list[str] | None = None) -> None:
     command = commands.add_parser("serve", help="run VAAF for Claude Code hooks, on this machine only")
     command.add_argument("--enforce", action="store_true", help="block, not just log")
     command.add_argument("--policy", type=Path, help="a policy file to use instead of the built-in one")
+    command.add_argument("--state", type=Path,
+                         help="where to remember which agents have seen a secret (default: in your user folder)")
     command.add_argument("--port", type=port_number, default=DEFAULT_PORT)
     command.add_argument("--log", default=os.environ.get("VAAF_HOOK_LOG", DEFAULT_LOG),
                          help="where to write one line per event (default: %(default)s)")

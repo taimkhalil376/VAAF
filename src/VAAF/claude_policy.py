@@ -259,6 +259,13 @@ _RESULT_PATH = r"^((?:[A-Za-z]:[\\/]|\.{0,2}[\\/])[^:\n]+?|[^\s:()]+?)"
 _RESULT_LINES = (re.compile(_RESULT_PATH + ":", re.MULTILINE), re.compile(_RESULT_PATH + r"-\d+-", re.MULTILINE))
 
 
+def searches(tool: str, tool_input: dict) -> bool:
+    """Could the result show lines of files that the input does not name?"""
+    if tool in COMMAND_TOOLS:
+        return _SEARCH_COMMAND.search(str(tool_input.get("command"))) is not None
+    return tool == "Grep"
+
+
 def search_result_paths(tool: str, tool_input: dict, response) -> list[str]:
     """Files whose lines appear in the output of Grep or a shell search. A search
     over a folder does not name them in its input."""

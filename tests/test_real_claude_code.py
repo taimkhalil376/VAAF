@@ -58,7 +58,8 @@ class Lab:
     def start_vaaf(self, *args):
         env = {**os.environ, "VAAF_HOOK_TOKEN": TOKEN, "VAAF_HOOK_LOG": str(self.log)}
         self.server = subprocess.Popen(
-            [sys.executable, "-m", "src.VAAF.cli", "serve", "--port", str(self.port), *args],
+            [sys.executable, "-m", "src.VAAF.cli", "serve", "--port", str(self.port), *args,
+             *(["--state", str(self.tmp / "state.db")] if "--enforce" in args else [])],
             cwd=ROOT, env=env, stdout=subprocess.DEVNULL)
         for _ in range(100):
             if self.server.poll() is not None:
@@ -94,6 +95,10 @@ class Lab:
     def verdicts(self) -> list[tuple[str, str]]:
         lines = [json.loads(x) for x in self.log.read_text(encoding="utf-8").splitlines()]
         return [(x["tool_name"], x.get("verdict")) for x in lines if x["event"] == "PreToolUse"]
+
+    def stop_vaaf(self):
+        self.server.kill()  # no chance to tidy up, as in a crash
+        self.server.wait()
 
     def close(self):
         if self.server:
@@ -246,6 +251,19 @@ def test_sensitive_agent_cannot_message_another_session(lab):
                 ("SendMessage", {"to": "some-other-session", "message": SECRET})])
     assert lab.verdicts()[-1] == ("SendMessage", "deny")
     assert "outside this session" in lab.model.tool_results[-1]
+
+
+def test_labels_survive_a_restart_of_vaaf(lab):
+    """A sensitive agent writes a file, VAAF is killed and started again, and a new session reads the file."""
+    options = ("--enforce", "--policy", str(lab.track))
+    lab.start_vaaf(*options)
+    lab.claude([("Read", {"file_path": str(lab.project / ".env")}),
+                ("Write", {"file_path": str(lab.project / "notes.txt"), "content": SECRET})])
+    lab.stop_vaaf()
+    lab.start_vaaf(*options)
+    lab.claude([lab.curl("@notes.txt")])
+    assert lab.model.sink == []
+    assert lab.verdicts()[-1] == ("Bash", "deny")
 
 
 def test_nothing_runs_while_vaaf_is_down(lab):

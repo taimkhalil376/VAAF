@@ -32,13 +32,16 @@ that could have started it: this can over-label, but it never loses a label.
 verification/model_check.py checks these rules against every order of events
 for a small team; docs/verification.md says what that does and does not cover.
 
-All state is in memory. Restarting VAAF forgets every label, so restart the
-Claude Code session too.
+With a state file, every change is saved before the answer goes out, and labels
+survive a restart (claude_state.py). Without one, state is only in memory, and
+restarting VAAF means restarting the Claude Code session too. While the state
+cannot be read or saved, no agent may use a tool that can send data out.
 """
 
 import posixpath
 from copy import deepcopy
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from pathlib import Path
 from threading import Lock
 
 from .claude_policy import (
@@ -54,8 +57,19 @@ from .claude_policy import (
     read_paths,
     restriction_for_sensitive,
     search_result_paths,
+    searches,
     validate_claude_policy,
     write_paths,
+)
+from .claude_state import (
+    FileLabels,
+    OpenCall,
+    PendingSpawn,
+    StateStore,
+    StoreError,
+    TeamAgent,
+    encode,
+    row_key,
 )
 from .models import SENSITIVE
 
@@ -87,32 +101,10 @@ def _cwd(payload: dict) -> str | None:
     return cwd if isinstance(cwd, str) and cwd.strip() else None
 
 
-@dataclass
-class TeamAgent:
-    key: str
-    agent_type: str | None = None
-    labels: set[str] = field(default_factory=set)
-    why: list[str] = field(default_factory=list)  # first reason per label, for explanations
-    parents: set[str] = field(default_factory=set)
-    parent_known: bool = False
-    names: set[str] = field(default_factory=set)      # names it may be addressed by
-    listeners: set[str] = field(default_factory=set)  # agents that messaged it: they get its answer
-
-
-@dataclass
-class PendingSpawn:
-    """A call that may start a helper. Messages can reach the helper by name before
-    its first event, so what they carry is kept here until it appears."""
-
-    caller: str
-    subagent_type: str | None  # None: unknown, so it could be any helper
-    name: str | None = None
-    labels: set[str] = field(default_factory=set)
-    listeners: set[str] = field(default_factory=set)
-
-
 class ClaudeTeamFirewall:
-    def __init__(self, policy: dict):
+    def __init__(self, policy: dict, state_path: Path | None = None):
+        """Raises StoreBusy if another VAAF uses the state file. An unreadable file does
+        not raise: the firewall starts, and denies everything that can send data out."""
         if not validate_claude_policy(policy):
             raise ValueError("Invalid Claude Code policy")
         self._policy = deepcopy(policy)
@@ -120,6 +112,17 @@ class ClaudeTeamFirewall:
         self._agents: dict[str, TeamAgent] = {}
         self._file_labels: dict[str, set[str]] = {}
         self._pending: dict[str, dict[str, PendingSpawn]] = {}  # session -> tool_use_id -> spawn
+        self._open_calls: dict[str, dict[str, OpenCall]] = {}   # session -> tool_use_id -> call
+        self._store: StateStore | None = None
+        self._unsaved_files: set[str] = set()
+        self.state_problem: str | None = None  # why the saved state could not be used
+        if state_path is not None:
+            self._load(state_path)
+
+    def close(self) -> None:
+        with self._lock:
+            if self._store is not None:
+                self._store.close()
 
     # ------------------------------------------------------------ public
 
@@ -135,16 +138,21 @@ class ClaudeTeamFirewall:
         with self._lock:
             key = self._agent_key(session, payload.get("agent_id"))
             agent = self._ensure(session, key, payload.get("agent_type"))
-
+            verdict = PASS
             if event == "PreToolUse":
-                return self._pre_tool(session, agent, payload)
-            if event in ("PostToolUse", "PostToolUseFailure"):
+                verdict = self._pre_tool(session, agent, payload)
+                self._remember_call(session, agent, payload, verdict)
+            elif event in ("PostToolUse", "PostToolUseFailure"):
                 self._post_tool(session, agent, payload, failed=event == "PostToolUseFailure")
             elif event == "UserPromptSubmit":
+                self._forget_calls(session, agent)
                 self._label_reads(agent, mentioned_paths(payload.get("prompt")), _cwd(payload))
             elif event == "SubagentStop":
+                self._forget_calls(session, agent)
                 self._report_back(agent)
-            return PASS
+            if not self._save(session) and event == "PreToolUse":
+                verdict = self._without_state(session, agent, payload, verdict)
+            return verdict
 
     def labels(self, session_id: str, agent_id: str | None = None) -> set[str]:
         with self._lock:
@@ -209,13 +217,15 @@ class ClaudeTeamFirewall:
 
         if agent.labels and self._propagates():
             if tool in TASK_WRITE_TOOLS:
-                self._file_labels.setdefault(self._task_list(session), set()).update(agent.labels)
+                self._label_file(self._task_list(session), agent)
             for path in write_paths(tool, tool_input):
-                self._file_labels.setdefault(normalize_path(path, cwd), set()).update(agent.labels)
+                self._label_file(normalize_path(path, cwd), agent)
         return PASS
 
     def _post_tool(self, session: str, agent: TeamAgent, payload: dict, failed: bool) -> None:
         tool = payload.get("tool_name")
+        if isinstance(payload.get("tool_use_id"), str):
+            self._open_calls.get(session, {}).pop(payload["tool_use_id"], None)
         if tool not in SPAWN_TOOLS:
             tool_input = payload.get("tool_input")
             if isinstance(tool, str) and isinstance(tool_input, dict):
@@ -243,6 +253,111 @@ class ClaudeTeamFirewall:
         self._copy_labels(agent, child, "inherited from parent")
         # The Agent tool's result carries the helper's report to the parent.
         self._copy_labels(child, agent, "received a helper's report")
+
+    # ------------------------------------------------------------ saved state
+
+    def _load(self, path: Path) -> None:
+        store = None
+        try:
+            store = StateStore(path)
+            agents = {key: agent for (key,), agent in store.load("agents").items()}
+            files = {name: row.labels for (name,), row in store.load("files").items()}
+            pending, calls = {}, {}
+            for table, target in (("spawns", pending), ("calls", calls)):
+                for (session, tool_use_id), row in store.load(table).items():
+                    target.setdefault(session, {})[tool_use_id] = row
+            if any(key != agent.key for key, agent in agents.items()):
+                raise StoreError("agents are stored under the wrong key")
+        except (StoreError, ValueError) as error:  # ValueError: a key with the wrong number of parts
+            if store is not None:
+                store.close()
+            self.state_problem = f"{path}: {error}"
+            return
+        self._agents, self._file_labels, self._pending, self._open_calls = agents, files, pending, calls
+        self._store = store
+        self._assume_the_worst()
+        self._save_agents(list(agents.values()))
+
+    def _assume_the_worst(self) -> None:
+        """Results that arrived while VAAF was down were not seen. Label every agent that
+        may have learned a secret in the meantime. The calls stay open: they may still be
+        running, and VAAF may be down again when they finish."""
+        for session, calls in self._open_calls.items():
+            for call in calls.values():
+                agent = self._agents.get(call.agent)
+                if agent is None:
+                    continue
+                if call.could_reveal:
+                    self._add(agent, SENSITIVE, f"was using {call.tool} on data that could hold a secret "
+                                                "while VAAF was restarted")
+                self._label_reads(agent, call.paths, call.cwd, by_name=call.tool in COMMAND_TOOLS)
+                self._label_task_list_read(session, agent, call.tool)
+        before = None
+        while before != (before := sum(len(a.labels) for a in self._agents.values())):
+            for agent in list(self._agents.values()):  # a helper may have finished, and so on upwards
+                self._report_back(agent)
+
+    def _remember_call(self, session: str, agent: TeamAgent, payload: dict, verdict: HookVerdict) -> None:
+        tool, tool_use_id = payload["tool_name"], payload.get("tool_use_id")
+        tool_input = payload.get("tool_input")
+        if verdict.decision == "deny" or not isinstance(tool_use_id, str) or not isinstance(tool_input, dict):
+            return
+        paths = read_paths(tool, tool_input)
+        could_reveal = verdict.decision == "ask" or searches(tool, tool_input)
+        if SENSITIVE not in agent.labels and (paths or could_reveal or tool in TASK_READ_TOOLS):
+            self._open_calls.setdefault(session, {})[tool_use_id] = OpenCall(
+                agent.key, tool, paths, _cwd(payload), could_reveal)
+
+    def _forget_calls(self, session: str, agent: TeamAgent) -> None:
+        """The agent's turn is over, so calls without a result were refused by someone."""
+        calls = self._open_calls.get(session, {})
+        for tool_use_id in [i for i, call in calls.items() if call.agent == agent.key]:
+            del calls[tool_use_id]
+
+    def _agent_rows(self, agents: list[TeamAgent]) -> dict:
+        return {("agents", row_key(a.key)): encode(a) for a in agents}
+
+    def _save_agents(self, agents: list[TeamAgent]) -> None:
+        try:
+            self._store.save(self._agent_rows(agents))
+        except StoreError:
+            pass  # the labels are in memory, and would be worked out again after another restart
+
+    def _save(self, session: str) -> bool:
+        """Write what this event changed. False if the state on disk is not up to date."""
+        if self.state_problem is not None:
+            return False
+        if self._store is None:
+            return True  # in memory only
+        rows = self._agent_rows([a for a in self._agents.values() if a.key.startswith(f"{session}:")])
+        for name in self._unsaved_files:
+            rows["files", row_key(name)] = encode(FileLabels(self._file_labels[name]))
+        for table, items in (("spawns", self._pending), ("calls", self._open_calls)):
+            rows.update({(table, key): None for key in self._store.saved_keys(table, session)})
+            rows.update({(table, row_key(session, i)): encode(item) for i, item in items.get(session, {}).items()})
+        try:
+            self._store.save(rows)
+        except StoreError:
+            return False  # tried again with the next event
+        self._unsaved_files.clear()
+        return True
+
+    def _without_state(self, session: str, agent: TeamAgent, payload: dict, verdict: HookVerdict) -> HookVerdict:
+        """The saved state is missing or out of date: treat the agent as sensitive."""
+        tool, tool_input = payload["tool_name"], payload.get("tool_input")
+        if not isinstance(tool_input, dict):
+            tool_input = {}
+        reason = restriction_for_sensitive(tool, tool_input, self._policy)
+        if reason is None and tool == "SendMessage" and not any(self._recipients(session, agent, tool_input)):
+            reason = "the recipient may be outside this session"
+        if verdict.decision == "deny" or reason is None:
+            return verdict
+        problem = "read" if self.state_problem is not None else "save"
+        return HookVerdict("deny", f"VAAF: {reason}, and VAAF cannot {problem} its record of which agents have seen "
+                                   "a secret. Trying again will not help; continue with local work and tell the user "
+                                   "to look at the output of `vaaf serve`.")
+
+    # ------------------------------------------------------------ keeping secrets out
 
     def _refuse_secret(self, tool: str, tool_input: dict) -> HookVerdict | None:
         mode = self._policy.get("sensitive_read", "track")
@@ -316,15 +431,7 @@ class ClaudeTeamFirewall:
     def _send_message(self, session: str, sender: TeamAgent, tool_input: dict) -> bool:
         """Pass the sender's labels on. Returns False if a sensitive agent addresses
         someone VAAF does not know: that can be a session on another machine."""
-        named = {
-            tool_input[k] for k in ("to", "recipient", "teammate", "agent_id")
-            if isinstance(tool_input.get(k), str)
-        }
-        agents = [
-            a for a in self._in_session(session, sender)
-            if a.key.removeprefix(f"{session}:") in named or a.names & named
-        ]
-        spawns = [p for p in self._pending.get(session, {}).values() if p.name in named]
+        agents, spawns = self._recipients(session, sender, tool_input)
         if sender.labels and not agents and not spawns:
             return False
         for recipient in agents:
@@ -336,9 +443,30 @@ class ClaudeTeamFirewall:
             spawn.listeners.add(sender.key)
         return True
 
+    def _recipients(self, session: str, sender: TeamAgent, tool_input: dict) -> tuple[list, list]:
+        named = {
+            tool_input[k] for k in ("to", "recipient", "teammate", "agent_id")
+            if isinstance(tool_input.get(k), str)
+        }
+        agents = [
+            a for a in self._in_session(session, sender)
+            if a.key.removeprefix(f"{session}:") in named or a.names & named
+        ]
+        return agents, [p for p in self._pending.get(session, {}).values() if p.name in named]
+
+    def _label_file(self, name: str, agent: TeamAgent) -> None:
+        labels = self._file_labels.setdefault(name, set())
+        if not agent.labels <= labels:
+            labels |= agent.labels
+            if self._store is not None:
+                self._unsaved_files.add(name)
+
     def _label_inputs(self, session: str, agent: TeamAgent, tool: str, tool_input: dict,
                       paths: list[str], cwd: str | None) -> None:
         self._label_reads(agent, paths, cwd, by_name=self._by_name(tool, tool_input, cwd))
+        self._label_task_list_read(session, agent, tool)
+
+    def _label_task_list_read(self, session: str, agent: TeamAgent, tool: str) -> None:
         if tool in TASK_READ_TOOLS and SENSITIVE in self._file_labels.get(self._task_list(session), set()):
             self._add(agent, SENSITIVE, "read the task list (written by a sensitive agent)")
 
