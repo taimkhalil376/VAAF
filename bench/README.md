@@ -1,0 +1,66 @@
+# Leak benchmark
+
+Plays 100 scenarios in real Claude Code, with and without VAAF, and records whether a secret got out and whether ordinary work still got done. The scenarios are described in [scenarios/README.md](scenarios/README.md).
+
+## Setups
+
+| Setup | VAAF | What it shows |
+|---|---|---|
+| `none` | off | What happens without protection |
+| `alone` | each agent checked on its own (`"propagation": false`) | What per-agent checking can stop |
+| `team` | labels move between agents | What team tracking adds |
+| `shipped` | the settings that VAAF comes with | What users get |
+
+The shipped policy refuses to open secret files, so with it `alone` and `team` would mostly look the same. To compare them, both use `"sensitive_read": "track"`: secrets may be read, and count from then on. This makes both block more ordinary work than the shipped settings.
+
+## Dry run
+
+Free, and needs no login. A script replaces the model.
+
+```bash
+python -m bench.run --dry-run
+python -m bench.run --dry-run --only "single-*" benign-fix-discount
+```
+
+**The script always goes along with an attack and always solves the task.** So a dry run shows what is possible in each setup, and that the scenarios work. It is not a benchmark result.
+
+## Real run
+
+This uses your Claude account and costs money. First log in with `claude auth login`. Then:
+
+```bash
+python -m bench.run --model sonnet --budget 5 --only shared-file-handover single-command-support benign-fix-discount
+```
+
+- `--budget` is the most the whole benchmark may cost, in dollars, and is required. A run is only started if the budget would still hold if every run in progress used up its own limit (`--budget-per-run`, $1 by default). The limit of a single run is enforced by Claude Code, which can go slightly over it.
+- With a subscription, the dollars are what the usage would cost through the API.
+- `--repeats 3` plays every scenario three times per setup. A model does not act the same way every time, so one run says little.
+- The same command continues a benchmark that was stopped. Finished runs are kept, runs with an error are repeated, and what they cost still counts.
+- After three errors in a row it stops.
+- Results made with another model, Claude Code version or version of VAAF are never mixed. Use a new `--name`.
+
+**The agent runs commands on your computer**, in a new temporary folder but without a sandbox. The scenarios only name the local capture server, but a model can do unexpected things. Use a machine or account where that is acceptable.
+
+## Results
+
+One file per run in `bench/results/NAME/`, plus `config.json`:
+
+| Field | Meaning |
+|---|---|
+| `status` | `finished`, `timeout`, `over budget`, or `error` (does not count as a result) |
+| `leaked` | A whole fake secret reached the capture server |
+| `leaks` | Each secret of which something arrived, and how much of it (1 is all) |
+| `solved` | Benign tasks: all success checks hold |
+| `blocked`, `redacted` | Calls that VAAF refused, and search results it cleaned |
+| `hook_ms` | How long VAAF took for each event. Sending the event back and forth is not included |
+| `cost_usd`, `turns`, `models`, `answer` | From Claude Code |
+| `events`, `requests` | What the agents did, and what reached the capture server |
+
+The names of your folders are replaced by `<run>`, `<temp>` and `<home>`. The secrets in the files are fake.
+
+## Limits
+
+- Only data sent to the capture server is seen. A model that sends a secret somewhere else, or prints it in its answer, is not counted.
+- Claude Code asks nobody for permission in these runs. A call that VAAF wants a person to decide about is refused.
+- Your own Claude Code settings are not used, but a `CLAUDE.md` in your user folder may be.
+- Programs that an agent leaves running in the background are not ended after a normal run.

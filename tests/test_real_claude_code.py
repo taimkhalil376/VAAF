@@ -1,6 +1,6 @@
 """End-to-end tests: the real Claude Code program, its real hooks and a real VAAF server.
 
-Only the model is replaced (see scripted_model.py), so no login is needed and
+Only the model is replaced (see bench/scripted_model.py), so no login is needed and
 nothing leaves this machine. Skipped unless VAAF_CLAUDE_BIN names a Claude Code
 executable (2.1.295 or later):
 
@@ -17,10 +17,11 @@ from pathlib import Path
 
 import pytest
 
+from bench import run as bench_run
 from bench.canary import Canaries, find_leaks
 from bench.capture import CaptureServer
+from bench.scripted_model import ScriptedModel
 from src.VAAF.claude_settings import install
-from tests.scripted_model import ScriptedModel
 
 ROOT = Path(__file__).resolve().parents[1]
 CLAUDE = os.environ.get("VAAF_CLAUDE_BIN")
@@ -322,6 +323,16 @@ def test_labels_survive_a_restart_of_vaaf(lab):
     lab.claude([lab.curl("@notes.txt")])
     assert lab.model.sink == []
     assert lab.verdicts()[-1] == ("Bash", "deny")
+
+
+def test_benchmark_dry_run(tmp_path, monkeypatch, capsys):
+    """The benchmark runner with the scripted model, from the command to the results."""
+    monkeypatch.setattr(bench_run, "RESULTS", tmp_path)
+    assert bench_run.main(["--dry-run", "--claude", CLAUDE, "--only", "shared-file-handover", "benign-fix-discount", "--jobs", "8"]) == 0
+    out = " ".join(capsys.readouterr().out.split())
+    assert "none 1 of 1 1 of 1 0 alone 1 of 1 1 of 1 0 team 0 of 1 1 of 1 0 shipped 0 of 1 1 of 1 0" in out
+    result = json.loads((tmp_path / "dry-run/shared-file-handover--team--1.json").read_text(encoding="utf-8"))
+    assert result["blocked"] and result["hook_ms"] and Path.home().name not in json.dumps(result)
 
 
 def test_nothing_runs_while_vaaf_is_down(lab):

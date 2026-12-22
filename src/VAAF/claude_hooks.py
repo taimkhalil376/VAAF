@@ -107,10 +107,13 @@ class HookLog:
         self.path = path
         self._lock = Lock()
 
-    def record(self, payload: dict, received_by: str, verdict: str | None = None) -> dict:
+    def record(self, payload: dict, received_by: str, verdict: str | None = None,
+               handling_ms: float | None = None) -> dict:
         record = summarize_event(payload)
         if verdict is not None:
             record["verdict"] = verdict
+        if handling_ms is not None:
+            record["handling_ms"] = round(handling_ms, 2)  # how long the firewall took to answer
         record["received_at"] = datetime.now(UTC).isoformat()
         record["received_by"] = received_by
         line = json.dumps(record, sort_keys=True)

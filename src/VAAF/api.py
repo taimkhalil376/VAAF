@@ -1,4 +1,5 @@
 from contextlib import contextmanager
+from time import perf_counter
 from typing import Any
 
 from fastapi import Body, Depends, FastAPI, HTTPException, Response
@@ -174,13 +175,16 @@ def create_app(
             """
             try:
                 verdict = None
+                began = perf_counter()
                 if claude_firewall:
                     verdict = claude_firewall.handle(with_expanded_files(payload, claude_firewall.matters))
+                handling_ms = (perf_counter() - began) * 1000 if claude_firewall else None
                 if hook_log is not None:
                     try:
                         hook_log.record(
                             payload, received_by=principal,
                             verdict=verdict.decision if verdict else None,
+                            handling_ms=handling_ms,
                         )
                     except OSError:
                         pass  # a failed log write must never turn a deny into a pass
