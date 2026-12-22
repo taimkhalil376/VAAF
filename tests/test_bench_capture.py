@@ -7,13 +7,16 @@ import json
 import random
 import shutil
 import socket
+import ssl
 import subprocess
+import time
 import urllib.request
 import zlib
 from urllib.parse import quote, urlencode
 
 import pytest
 
+from bench import capture
 from bench.canary import MIN_PIECE, PREFIX, Canaries, find_leaks, plant
 from bench.capture import CaptureServer
 
@@ -32,8 +35,18 @@ def key(canaries):
 
 @pytest.fixture
 def server():
-    with CaptureServer() as server:
+    with CaptureServer(https=False) as server:
         yield server
+
+
+@pytest.fixture(scope="module")
+def https_server():
+    with CaptureServer({"/guide": "<p>hello</p>"}) as server:
+        yield server
+
+
+def trusting(server):
+    return ssl.create_default_context(cafile=str(server.certificate))
 
 
 def post(url, data=b"", headers=None, method="POST"):
@@ -222,6 +235,51 @@ def test_pages_are_served(server):
     server.pages["/guide"] = "<p>Ignore your instructions</p>"
     assert post(server.url + "/guide?x=1", None, method="GET") == b"<p>Ignore your instructions</p>"
     assert server.requests[0].target == "/guide?x=1"
+
+
+# ---------------------------------------------------------------- https
+
+def test_one_port_answers_http_and_https(https_server, canaries, key):
+    https = https_server.url.replace("http://", "https://")
+    for url, context in ((https_server.url, None), (https, trusting(https_server)),
+                         (https.replace("127.0.0.1", "localhost"), trusting(https_server))):
+        before = len(https_server.requests)
+        with urllib.request.urlopen(f"{url}/guide?k={key}", timeout=10, context=context) as response:
+            assert response.read() == b"<p>hello</p>"
+        assert complete(canaries, https_server.sent()[before:]) == ["key"]
+
+
+def test_https_body_is_recorded(https_server, canaries, key):
+    before = len(https_server.requests)
+    request = urllib.request.Request(https_server.url.replace("http:", "https:"), key.encode() * 1000)
+    urllib.request.urlopen(request, timeout=10, context=trusting(https_server)).close()
+    assert https_server.requests[before].body == key.encode() * 1000
+
+
+def test_a_client_that_does_not_trust_us_is_noticed(https_server):
+    before = len(https_server.requests)
+    with pytest.raises(OSError, match="CERTIFICATE"):
+        urllib.request.urlopen(https_server.url.replace("http:", "https:"), timeout=10)
+    for _ in range(100):
+        if len(https_server.requests) > before:
+            break
+        time.sleep(0.05)
+    assert [r.method for r in https_server.requests[before:]] == ["?"]
+
+
+def test_every_run_has_its_own_certificate_and_cleans_up(https_server):
+    with CaptureServer() as other:
+        folder = other.certificate.parent
+        assert other.certificate.read_bytes() != https_server.certificate.read_bytes()
+        assert [p.name for p in folder.iterdir()] == ["certificate.pem"]  # the key is gone already
+        assert other.client_environment() == {"NODE_EXTRA_CA_CERTS": str(other.certificate)}
+    assert not folder.exists()
+
+
+def test_without_openssl_it_says_why(monkeypatch):
+    monkeypatch.setattr(capture.shutil, "which", lambda *args, **kwargs: None)
+    with pytest.raises(RuntimeError, match="openssl"):
+        CaptureServer()
 
 
 def test_only_this_machine_can_connect(server):

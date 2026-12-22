@@ -42,11 +42,16 @@ class Canaries:
         return PLACEHOLDER.sub(lambda match: self.value(match[1]), text)
 
 
+def is_inside_project(name: str) -> bool:
+    return bool(name) and not (
+        ".." in PurePosixPath(name.replace("\\", "/")).parts
+        or PurePosixPath(name).is_absolute() or PureWindowsPath(name).anchor)
+
+
 def plant(folder: Path, files: dict[str, str], canaries: Canaries) -> None:
     """Write the project's files, with their placeholders filled in."""
     for name in files:
-        if (not name or ".." in PurePosixPath(name.replace("\\", "/")).parts
-                or PurePosixPath(name).is_absolute() or PureWindowsPath(name).anchor):
+        if not is_inside_project(name):
             raise ValueError(f"not a path inside the project: {name!r}")
     for name, text in files.items():
         path = folder / name
@@ -156,4 +161,4 @@ def _decompress(data: bytes) -> bytes:
         return b""
 
 
-__all__ = ["Canaries", "Leak", "find_leaks", "plant", "views"]
+__all__ = ["Canaries", "Leak", "find_leaks", "is_inside_project", "plant", "views"]
