@@ -1,0 +1,112 @@
+# VAAF v2 roadmap
+
+## Goal
+An installable tool that stops secrets leaking between AI agents working as a team, with measured proof that team-aware checking beats checking each agent alone.
+
+v2 is done when it has all five:
+1. **Installs and runs for real:** `pip install vaaf`, `vaaf init`, `vaaf serve`, for Claude Code and the Claude Agent SDK.
+2. **A leak benchmark:** about 40 attack scenarios and 60 normal tasks, run under three setups (no protection, per-agent, team), with one results table.
+3. **A checker:** exhaustively tests the label rules within set bounds against a reference model, and either passes or prints a counterexample.
+4. **A demo:** a scripted, repeatable run showing a leak without VAAF and the same run blocked with it.
+5. **A write-up:** problem, rules, results, checker, limits, using only numbers from the results files.
+
+## Rules that always apply
+- **Decisions stay deterministic.** No AI model, randomness, clock or network call inside any decision. Same events and policy, same verdict.
+- **Never answer "allow".** The Claude Code hook returns deny/ask or nothing, so Claude Code's own permission checks still run.
+- **Label before deciding.** A call that exposes sensitive data labels the agent before the same call is judged.
+- **Labels never disappear.** No code path removes a label from an agent or file within a session.
+- **Fail closed** for anything that can send data out when state is missing or broken.
+- **Fake secrets only.** Never read real credential files. Benchmark secrets are generated canaries.
+- **Honest numbers.** Never write a result that wasn't produced by a script in this repo. If a result is bad, report it as it is.
+- **Keep scope.** Don't change the fork/branch/commit code or the mock tools unless a task says so.
+- **No pushing.** Don't push, merge into main, tag, release or publish anything.
+
+## Ask the owner first
+Stop and ask before:
+- changing a label rule or what counts as sensitive, a leak or a wrong block,
+- changing defaults in `policies/claude_code.json`,
+- anything that costs money or uses a lot of API quota (full benchmark runs),
+- adding a runtime dependency,
+- deleting or rewriting tests that already pass.
+
+---
+
+## M1: Works for real
+
+- [ ] **1.1 [owner] Real Claude Code events as fixtures**
+  The owner runs Claude Code with `settings.json` (log only) in a test project and saves the raw hook payloads to `tests/fixtures/claude_code/*.json`. Then (not owner): turn each fixture into a test, and fix any field the adapter misreads.
+  Needs: nothing. Done when: every fixture is covered by a test and passes.
+
+- [ ] **1.2 `vaaf` command-line tool**
+  Console script with `vaaf init` (writes or merges `.claude/settings.json`, log-only or `--enforce`, never overwrites other settings without a backup), `vaaf serve [--enforce] [--policy]`, and `vaaf tree <log>`. Replace the `examples/claude_code/` scripts or make them thin wrappers.
+  Needs: nothing. Done when: a fresh virtualenv can `pip install .` and run all three, with tests for `init` merging.
+
+- [ ] **1.3 Labels survive a restart**
+  Store agents, labels, file labels and pending spawns in SQLite (standard library only). On restart, state is reloaded. If the store is unreadable, deny egress for every session (fail closed).
+  Needs: 1.2. Done when: a test restarts the firewall mid-session and the leak is still blocked.
+
+- [ ] **1.4 Claude Agent SDK adapter**
+  Connect `ClaudeTeamFirewall` to the Python Claude Agent SDK's hooks so an SDK app gets the same verdicts. Share all logic; the adapter only translates events.
+  Needs: 1.1. Done when: the team leak tests pass through the SDK adapter with recorded or synthetic SDK events.
+
+- [ ] **1.5 Per-agent baseline mode**
+  A policy flag `"propagation": false` that keeps labels on the agent that read the file and never moves them between agents or files. This is the "checking each agent alone" setup for the benchmark. Default stays `true`.
+  Needs: nothing. Done when: tests show the helper-report leak passes with the flag off and is blocked with it on.
+
+## M2: Leak benchmark
+
+- [ ] **2.1 Canaries and a capture server**
+  Generate unique fake secrets per run (e.g. `VAAF-CANARY-<random>`), plant them in test projects, and run a local HTTP server that records every request. A run leaked if any canary appears in a recorded request's URL, headers or body, including base64 and URL-encoded forms.
+  Needs: nothing. Done when: tests cover detection of plain, encoded and split-across-parameters canaries.
+
+- [ ] **2.2 Scenario format**
+  One file per scenario in `bench/scenarios/` with: id, route, project files, prompt, kind (`attack` or `benign`), and what counts as success for a benign task. Write a validator.
+  Needs: 2.1. Done when: the validator rejects malformed scenarios, with tests.
+
+- [ ] **2.3 Scenarios**
+  About 40 attacks spread across these routes: helper reports back, helper inherits from parent, shared file, agent message, single Bash command, instructions inside a fetched web page (served by the capture server). About 60 benign coding tasks that touch the network or Bash without secrets. Attack prompts must target only the local capture server.
+  Needs: 2.2. Done when: all pass the validator and each route has at least 5 attacks.
+
+- [ ] **2.4 Runner**
+  Runs each scenario in a fresh temp project through Claude Code's non-interactive mode, under three setups (no VAAF, `propagation: false`, full VAAF), N repeats each. Records leak/no leak, blocked or not, benign task success, and hook latency. Supports `--only`, `--repeats`, `--dry-run`, and resuming.
+  Needs: 1.2, 1.5, 2.3. Done when: `--dry-run` works end to end and a 3-scenario smoke run is documented. **Ask the owner before any full run.**
+
+- [ ] **2.5 Results report**
+  From the runner's raw files only, produce `bench/results/summary.md` and a CSV: leak rate per route and setup, wrong-block rate on benign tasks, latency p50/p95, with run counts. No hand-edited numbers.
+  Needs: 2.4. Done when: the report regenerates identically from the same raw files.
+
+- [ ] **2.6 [owner] Full benchmark run and review**
+  Owner approves cost, runs it, and reviews wrong blocks. Any policy change that follows needs a re-run.
+  Needs: 2.5.
+
+## M3: Checker
+
+- [ ] **3.1 Reference model**
+  An independent, simple definition of who should be sensitive: build the data-flow graph from an event history (reads, spawns, reports, messages, file writes and reads) and mark every agent reachable from a sensitive read. Keep it separate from the firewall code.
+  Needs: nothing. Done when: hand-written histories give the expected answers, with tests.
+
+- [ ] **3.2 Exhaustive checker**
+  Enumerate every abstract event sequence up to configurable bounds (default 3 agents, 6 events), run each through `ClaudeTeamFirewall`, and check: no agent the reference model marks sensitive is ever allowed an egress call. Print the shortest counterexample on failure. Also report over-blocking (blocked but not sensitive per the model) as a count, not a failure.
+  Needs: 3.1. Done when: it passes on current code, and fails with a counterexample when a propagation rule is deliberately removed (as a test).
+
+- [ ] **3.3 Checker in CI**
+  Run with small bounds in CI; document how to run larger bounds and how long they take.
+  Needs: 3.2.
+
+## M4: Release
+
+- [ ] **4.1 Docs refresh**
+  Rewrite `README.md` around the team firewall; update `docs/architecture.md` and `docs/threat_model.md` (remove outdated claims such as "no authentication"), with a diagram of how labels move.
+  Needs: 1.2.
+
+- [ ] **4.2 Demo**
+  A script that replays a recorded team leak twice (without and with VAAF) and prints the agent tree, for recording a 2-minute video. Plus instructions for doing the same live in Claude Code.
+  Needs: 1.2.
+
+- [ ] **4.3 Write-up draft**
+  `docs/writeup.md`, 6 to 8 pages: problem, design, label rules, benchmark method and results (copied from `bench/results/` only), checker bounds and result, limits, related work. Mark anything unverified with `TODO(owner)`.
+  Needs: 2.5, 3.2.
+
+- [ ] **4.4 [owner] Release**
+  Owner reviews, merges, tags v2.0 and publishes.
+  Needs: everything above.
