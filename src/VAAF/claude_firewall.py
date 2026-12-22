@@ -3,7 +3,8 @@
 Tracks every agent in a Claude Code session (the main agent and its helpers)
 and the labels each one holds. Labels move:
 
-  - to an agent that reads a sensitive file, or a file a sensitive agent wrote,
+  - to an agent that reads a sensitive file, or a file a sensitive agent wrote
+    (with a tool, in search results, or attached to the prompt with @path),
   - to a file that a sensitive agent writes,
   - from a parent to the helper it starts,
   - from a helper back to its parent when it reports back,
@@ -33,9 +34,11 @@ from .claude_policy import (
     SPAWN_TOOLS,
     is_sensitive_path,
     location_is_uncertain,
+    mentioned_paths,
     normalize_path,
     read_paths,
     restriction_for_sensitive,
+    search_result_paths,
     validate_claude_policy,
     write_paths,
 )
@@ -62,6 +65,11 @@ class HookVerdict:
 
 
 PASS = HookVerdict("pass")
+
+
+def _cwd(payload: dict) -> str | None:
+    cwd = payload.get("cwd")
+    return cwd if isinstance(cwd, str) and cwd.strip() else None
 
 
 @dataclass
@@ -109,6 +117,8 @@ class ClaudeTeamFirewall:
                 return self._pre_tool(session, agent, payload)
             if event in ("PostToolUse", "PostToolUseFailure"):
                 self._post_tool(session, agent, payload, failed=event == "PostToolUseFailure")
+            elif event == "UserPromptSubmit":
+                self._label_reads(agent, mentioned_paths(payload.get("prompt")), _cwd(payload))
             elif event == "SubagentStop":
                 self._report_back(agent)
             return PASS
@@ -137,16 +147,13 @@ class ClaudeTeamFirewall:
             raise ValueError("Missing tool_name")
         if not isinstance(tool_input, dict):
             tool_input = {}
-        cwd = payload.get("cwd")
-        if not isinstance(cwd, str) or not cwd.strip():
-            cwd = None
+        cwd = _cwd(payload)
 
         # 1. Would this call expose sensitive data? Label first, so a crash or a
         #    lost PostToolUse can never leave the agent unlabelled. Because the
         #    label applies before step 2, a single shell command that both reads a
         #    secret and sends it (cat .env | curl ...) is denied too.
-        for source in self._exposed_sources(tool, tool_input, cwd):
-            self._add(agent, SENSITIVE, f"read {source}")
+        self._label_reads(agent, read_paths(tool, tool_input), cwd, by_name=self._by_name(tool, tool_input, cwd))
 
         # 2. Is the agent allowed to use this tool with its labels?
         if SENSITIVE in agent.labels:
@@ -173,7 +180,13 @@ class ClaudeTeamFirewall:
         return PASS
 
     def _post_tool(self, session: str, agent: TeamAgent, payload: dict, failed: bool) -> None:
-        if payload.get("tool_name") not in SPAWN_TOOLS:
+        tool = payload.get("tool_name")
+        if tool not in SPAWN_TOOLS:
+            tool_input = payload.get("tool_input")
+            if isinstance(tool, str) and isinstance(tool_input, dict):
+                cwd = _cwd(payload)
+                paths = search_result_paths(tool, tool_input, payload.get("tool_response"))
+                self._label_reads(agent, paths, cwd, by_name=self._by_name(tool, tool_input, cwd))
             return
         tool_use_id = payload.get("tool_use_id")
         spawn = self._pending.get(session, {}).pop(tool_use_id, None) if isinstance(tool_use_id, str) else None
@@ -243,22 +256,24 @@ class ClaudeTeamFirewall:
         for recipient in recipients or in_session:  # unknown recipient: everyone
             self._copy_labels(sender, recipient, "received a message from a sensitive agent")
 
-    def _exposed_sources(self, tool: str, tool_input: dict, cwd: str | None) -> list[str]:
-        # When a shell path cannot be resolved, compare file names only. This can
-        # over-label, but it never loses a label.
+    def _by_name(self, tool: str, tool_input: dict, cwd: str | None) -> bool:
+        """True when a shell path cannot be resolved, so only file names can be
+        compared. This can over-label, but it never loses a label."""
+        return tool in COMMAND_TOOLS and (cwd is None or location_is_uncertain(tool_input.get("command")))
+
+    def _label_reads(self, agent: TeamAgent, paths: list[str], cwd: str | None, by_name: bool = False) -> None:
+        """Label the agent if any of these paths is sensitive or was written by a sensitive agent."""
         names = set()
-        if tool in COMMAND_TOOLS and (cwd is None or location_is_uncertain(tool_input.get("command"))):
+        if by_name:
             names = {posixpath.basename(p) for p, labels in self._file_labels.items() if SENSITIVE in labels}
-        sources = []
-        for path in read_paths(tool, tool_input):
+        for path in paths:
             if is_sensitive_path(path, self._policy):
-                sources.append(path)
+                self._add(agent, SENSITIVE, f"read {path}")
             elif (
                 SENSITIVE in self._file_labels.get(normalize_path(path, cwd), set())
                 or posixpath.basename(normalize_path(path)) in names
             ):
-                sources.append(f"{path} (written by a sensitive agent)")
-        return sources
+                self._add(agent, SENSITIVE, f"read {path} (written by a sensitive agent)")
 
     def _add(self, agent: TeamAgent, label: str, why: str) -> None:
         if label not in agent.labels:

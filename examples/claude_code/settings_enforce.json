@@ -1,5 +1,23 @@
 {
   "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "http",
+            "url": "http://127.0.0.1:8765/hooks/claude",
+            "timeout": 5,
+            "headers": {
+              "Authorization": "Bearer $VAAF_HOOK_TOKEN"
+            },
+            "allowedEnvVars": [
+              "VAAF_HOOK_TOKEN"
+            ],
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "hooks": [
