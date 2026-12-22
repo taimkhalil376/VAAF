@@ -12,8 +12,9 @@ from pathlib import Path
 import pytest
 
 from src.VAAF import claude_settings
+from src.VAAF.claude_firewall import ClaudeTeamFirewall
 from src.VAAF.claude_settings import SettingsError, install, merge_settings, vaaf_hooks
-from src.VAAF.cli import DENY_EVERYTHING, main, shipped_policy
+from src.VAAF.cli import DENY_EVERYTHING, default_state_path, main, shipped_policy
 from src.VAAF.validator import validate_policy
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -173,10 +174,31 @@ def test_serve_does_not_start_with_a_bad_policy(monkeypatch, tmp_path, policy):
         main(["serve", "--enforce", "--policy", str(path)])
 
 
-def test_serve_refuses_a_policy_it_would_ignore(monkeypatch, tmp_path):
+@pytest.mark.parametrize("option", ["--policy", "--state"])
+def test_serve_refuses_options_it_would_ignore(monkeypatch, tmp_path, option):
     monkeypatch.setenv("VAAF_HOOK_TOKEN", TOKEN)
     with pytest.raises(SystemExit, match="--enforce"):
-        main(["serve", "--policy", str(tmp_path / "policy.json")])
+        main(["serve", option, str(tmp_path / "file")])
+
+
+def test_only_one_server_per_state_file(monkeypatch, tmp_path):
+    monkeypatch.setenv("VAAF_HOOK_TOKEN", TOKEN)
+    state = tmp_path / "state.db"
+    first = ClaudeTeamFirewall(shipped_policy(), state)
+    try:
+        with pytest.raises(SystemExit, match="another `vaaf serve`"):
+            main(["serve", "--enforce", "--state", str(state)])
+    finally:
+        first.close()
+
+
+def test_state_is_kept_outside_the_project(monkeypatch, tmp_path):
+    monkeypatch.delenv("VAAF_STATE", raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    assert default_state_path() == tmp_path / "vaaf" / "state.db"
+    monkeypatch.setenv("VAAF_STATE", "elsewhere.db")
+    assert default_state_path() == Path("elsewhere.db")
 
 
 @pytest.mark.parametrize("enforce", [False, True])
@@ -187,7 +209,7 @@ def test_serve_answers_hooks_and_tree_shows_them(tmp_path, capsys, enforce):
     log = tmp_path / "events.jsonl"
     server = subprocess.Popen(
         [sys.executable, "-m", "src.VAAF.cli", "serve", "--port", str(port), "--log", str(log),
-         *(["--enforce"] if enforce else [])],
+         *(["--enforce", "--state", str(tmp_path / "state.db")] if enforce else [])],
         cwd=ROOT, env={**os.environ, "VAAF_HOOK_TOKEN": TOKEN}, stdout=subprocess.PIPE, text=True)
     try:
         assert ("ENFORCING" if enforce else "log only") in server.stdout.readline()

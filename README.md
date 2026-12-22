@@ -95,7 +95,7 @@ With `--enforce`, Claude Code cannot use any tool in that project while VAAF is 
 | Command | Purpose |
 |---|---|
 | `vaaf init [--enforce] [--project DIR] [--port N]` | Connect a project |
-| `vaaf serve [--enforce] [--policy FILE] [--port N] [--log FILE]` | Run VAAF, on this machine only |
+| `vaaf serve [--enforce] [--policy FILE] [--state FILE] [--port N] [--log FILE]` | Run VAAF, on this machine only |
 | `vaaf tree [LOG]` | Show who started whom, and what was blocked |
 
 ### Keeping secrets out without stopping work
@@ -145,7 +145,8 @@ VAAF_CLAUDE_BIN="$(command -v claude)" python -m pytest tests/test_real_claude_c
 ```
 
 ### Limits
-- Labels are in memory. After restarting VAAF, restart the Claude Code session.
+- What VAAF remembers is saved in your user folder (`vaaf serve --state FILE` to change it) and survives a restart. If that file cannot be read, everything that can send data out is denied. If it is deleted, VAAF starts from nothing, so close all Claude Code sessions first.
+- After a restart, VAAF assumes the worst about work that was in progress: an agent whose folder search or approved read of a secret had not returned yet counts as sensitive.
 - Sensitivity comes from file paths, not content. Search output without file names (`grep -h`), wildcards such as `cat *`, renamed or obfuscated paths, and secrets from other sources are not detected.
 - Secrets written directly into source code or docs are not detected, whatever the file is called.
 - Programs an agent starts can still read secret files themselves. If one prints a secret, VAAF does not notice.
@@ -174,7 +175,7 @@ Policies are JSON. Unlisted tools are denied. An excerpt from `policies/default.
 Each key is described in [the policy reference](docs/architecture.md#5-policy).
 
 # Limitations
-- State is in memory, in one process.
+- State is in one process, and in memory except for the Claude Code firewall.
 - API keys are static.
 - The proxy path is not audited yet.
 - VAAF never sees HTTP headers and does not inspect body content.
