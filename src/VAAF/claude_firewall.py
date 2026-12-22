@@ -12,9 +12,10 @@ and the labels each one holds. Labels move:
   - from a sender to the recipients of SendMessage.
 
 By default an agent is not allowed to open a sensitive file at all, so it never
-becomes sensitive and can go on working (policy key "sensitive_read"). Labels
-cover the secrets that get in anyway: through search results, a file attached to
-the prompt, or a read that a person approved.
+becomes sensitive and can go on working (policy key "sensitive_read"). For the same
+reason, lines from sensitive files are taken out of search results before the agent
+sees them. Labels cover the secrets that get in anyway: through a result that cannot
+be cleaned, a file attached to the prompt, or a read that a person approved.
 
 With the policy key "propagation" set to false, labels stay on the agent that read
 the secret and none of the moves above happen. That is what checking each agent
@@ -39,6 +40,7 @@ cannot be read or saved, no agent may use a tool that can send data out.
 """
 
 import posixpath
+import re
 from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
@@ -50,6 +52,7 @@ from .claude_policy import (
     SPAWN_TOOLS,
     TASK_READ_TOOLS,
     TASK_WRITE_TOOLS,
+    UNCHECKED_FOLDERS,
     is_sensitive_path,
     location_is_uncertain,
     mentioned_paths,
@@ -58,7 +61,9 @@ from .claude_policy import (
     restriction_for_sensitive,
     search_result_paths,
     searches,
+    texts,
     validate_claude_policy,
+    without_secret_lines,
     write_paths,
 )
 from .claude_state import (
@@ -78,12 +83,21 @@ MAIN = "main"
 
 @dataclass(frozen=True)
 class HookVerdict:
-    decision: str  # "pass" (no output, normal flow), "deny" or "ask"
+    decision: str  # "pass" (no output, normal flow), "deny", "ask", or "redact" (after a tool ran)
     reason: str = ""
+    output: dict | None = None  # for "redact": what the agent sees instead of the tool's response
 
     def response(self) -> dict | None:
         if self.decision == "pass":
             return None
+        if self.decision == "redact":
+            return {
+                "hookSpecificOutput": {
+                    "hookEventName": "PostToolUse",
+                    "updatedToolOutput": self.output,
+                    "additionalContext": self.reason,
+                }
+            }
         return {
             "hookSpecificOutput": {
                 "hookEventName": "PreToolUse",
@@ -94,6 +108,12 @@ class HookVerdict:
 
 
 PASS = HookVerdict("pass")
+
+
+def _left_out_note(left_out: dict[str, int]) -> str:
+    files = ", ".join(f"{name} ({count} line{'s' if count > 1 else ''})" for name, count in left_out.items())
+    return (f"VAAF left these files out of the search result, because they hold secrets: {files}. The rest of the "
+            "result is complete. You can keep working; do not look for another way to read them.")
 
 
 def _cwd(payload: dict) -> str | None:
@@ -127,7 +147,8 @@ class ClaudeTeamFirewall:
     # ------------------------------------------------------------ public
 
     def handle(self, payload: dict) -> HookVerdict:
-        """Process one hook event. Returns the verdict for PreToolUse, PASS otherwise."""
+        """Process one hook event. PreToolUse can be denied, and the result of a search
+        can be redacted (PostToolUse). Everything else is PASS."""
         if not isinstance(payload, dict) or not isinstance(payload.get("hook_event_name"), str):
             raise ValueError("Not a hook event")
         session = payload.get("session_id")
@@ -143,7 +164,7 @@ class ClaudeTeamFirewall:
                 verdict = self._pre_tool(session, agent, payload)
                 self._remember_call(session, agent, payload, verdict)
             elif event in ("PostToolUse", "PostToolUseFailure"):
-                self._post_tool(session, agent, payload, failed=event == "PostToolUseFailure")
+                verdict = self._post_tool(session, agent, payload, failed=event == "PostToolUseFailure")
             elif event == "UserPromptSubmit":
                 self._forget_calls(session, agent)
                 self._label_reads(agent, mentioned_paths(payload.get("prompt")), _cwd(payload))
@@ -153,6 +174,13 @@ class ClaudeTeamFirewall:
             if not self._save(session) and event == "PreToolUse":
                 verdict = self._without_state(session, agent, payload, verdict)
             return verdict
+
+    def matters(self, path: str) -> bool:
+        """Would using this file (a full path) have consequences for an agent?"""
+        if is_sensitive_path(path, self._policy):
+            return True
+        with self._lock:
+            return SENSITIVE in self._file_labels.get(normalize_path(path), set())
 
     def labels(self, session_id: str, agent_id: str | None = None) -> set[str]:
         with self._lock:
@@ -222,27 +250,33 @@ class ClaudeTeamFirewall:
                 self._label_file(normalize_path(path, cwd), agent)
         return PASS
 
-    def _post_tool(self, session: str, agent: TeamAgent, payload: dict, failed: bool) -> None:
+    def _post_tool(self, session: str, agent: TeamAgent, payload: dict, failed: bool) -> HookVerdict:
         tool = payload.get("tool_name")
         if isinstance(payload.get("tool_use_id"), str):
             self._open_calls.get(session, {}).pop(payload["tool_use_id"], None)
         if tool not in SPAWN_TOOLS:
             tool_input = payload.get("tool_input")
+            verdict = PASS
             if isinstance(tool, str) and isinstance(tool_input, dict):
+                response = payload.get("error") if failed else payload.get("tool_response")
+                if not failed and self._policy.get("sensitive_read", "track") != "track":
+                    cleaned = without_secret_lines(tool, tool_input, response, self._policy)
+                    if cleaned is not None:
+                        response, left_out = cleaned
+                        verdict = HookVerdict("redact", _left_out_note(left_out), response)
                 # Check what was read again: a sensitive agent may have written it
                 # after PreToolUse approved the read and before the read ran.
-                paths = read_paths(tool, tool_input) + search_result_paths(
-                    tool, tool_input, payload.get("tool_response"))
+                paths = read_paths(tool, tool_input) + search_result_paths(tool, tool_input, response)
                 self._label_inputs(session, agent, tool, tool_input, paths, _cwd(payload))
-            return
+            return verdict
         tool_use_id = payload.get("tool_use_id")
         spawn = self._pending.get(session, {}).pop(tool_use_id, None) if isinstance(tool_use_id, str) else None
         response = payload.get("tool_response")
         if failed or not isinstance(response, dict):
-            return
+            return PASS
         child_id = response.get("agentId")
         if not isinstance(child_id, str) or not child_id:
-            return
+            return PASS
         child = self._ensure(session, self._agent_key(session, child_id), spawn.subagent_type if spawn else None)
         # Now the real parent is known.
         child.parents = {agent.key}
@@ -253,6 +287,7 @@ class ClaudeTeamFirewall:
         self._copy_labels(agent, child, "inherited from parent")
         # The Agent tool's result carries the helper's report to the parent.
         self._copy_labels(child, agent, "received a helper's report")
+        return PASS
 
     # ------------------------------------------------------------ saved state
 
@@ -365,6 +400,9 @@ class ClaudeTeamFirewall:
             return None
         path = next((p for p in read_paths(tool, tool_input) if is_sensitive_path(p, self._policy)), None)
         if path is None:
+            if unchecked := texts(tool_input.get(UNCHECKED_FOLDERS)):
+                return HookVerdict("deny", f"VAAF: {unchecked[0]} has too many files to check for secrets, so this was "
+                                           "not run. Name the files or smaller folders that you need.")
             return None
         # Only a plain read can be approved: a shell command could also send the secret
         # on. If the read goes ahead, its PostToolUse labels the agent.
@@ -464,6 +502,8 @@ class ClaudeTeamFirewall:
     def _label_inputs(self, session: str, agent: TeamAgent, tool: str, tool_input: dict,
                       paths: list[str], cwd: str | None) -> None:
         self._label_reads(agent, paths, cwd, by_name=self._by_name(tool, tool_input, cwd))
+        if unchecked := texts(tool_input.get(UNCHECKED_FOLDERS)):
+            self._add(agent, SENSITIVE, f"used all of {unchecked[0]}, which has too many files to check")
         self._label_task_list_read(session, agent, tool)
 
     def _label_task_list_read(self, session: str, agent: TeamAgent, tool: str) -> None:
@@ -498,7 +538,8 @@ class ClaudeTeamFirewall:
         for other in self._agents.values():
             session, _, name = other.key.rpartition(":")
             owner = session if name == MAIN else name
-            if other.labels and other is not agent and owner.lower() in file_name:
+            whole_id = rf"(?<![0-9a-z]){re.escape(owner.lower())}(?![0-9a-z])"
+            if other.labels and other is not agent and re.search(whole_id, file_name):
                 self._copy_labels(other, agent, "read a sensitive agent's transcript")
 
     def _add(self, agent: TeamAgent, label: str, why: str) -> None:

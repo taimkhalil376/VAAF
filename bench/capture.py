@@ -41,14 +41,19 @@ class Request:
                 "raw_base64": base64.b64encode(self.raw).decode()}
 
 
+def find_in_git(*programs: str) -> str | None:
+    """A program that Git for Windows brings along. Git itself may be in cmd/ or mingw64/bin/."""
+    if git := shutil.which("git"):
+        for root in list(Path(git).resolve().parents)[1:3]:
+            for program in programs:
+                if found := shutil.which(program.rpartition("/")[2], path=str(root / program.rpartition("/")[0])):
+                    return found
+    return None
+
+
 def find_openssl() -> str:
-    candidates = [shutil.which("openssl")]
-    if git := shutil.which("git"):  # Git for Windows brings its own
-        root = Path(git).resolve().parents[1]
-        candidates += [shutil.which("openssl", path=str(root / part)) for part in ("mingw64/bin", "usr/bin")]
-    for candidate in candidates:
-        if candidate:
-            return candidate
+    if found := shutil.which("openssl") or find_in_git("mingw64/bin/openssl", "usr/bin/openssl"):
+        return found
     raise RuntimeError("The capture server needs the openssl program to make its test certificate. "
                        "Without HTTPS, leaks through WebFetch would be missed.")
 

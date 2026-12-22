@@ -20,7 +20,9 @@ POLICY_LIST_KEYS = (
 DECISIONS = ("deny", "ask")
 # Optional, so that older policy files keep working and keep their meaning.
 OPTIONAL_LIST_KEYS = (
-    "sensitive_names",  # like sensitive_paths, but not for code_files
+    # Not for code_files. A pattern without / is about the file's own name only, so that a
+    # project in a folder called secret-santa is not a secret as a whole.
+    "sensitive_names",
     "code_files",       # source code and docs: src/secrets_manager.py is about secrets, it holds none
     "never_sensitive",  # file names that are safe wherever they are, such as .env.example
 )
@@ -47,6 +49,13 @@ SHELL_TOOLS = ("Bash", "PowerShell")
 # Tools whose "command" is run by a shell. Monitor is not in SHELL_TOOLS because
 # it can also open a WebSocket, so a sensitive agent may not use it at all.
 COMMAND_TOOLS = (*SHELL_TOOLS, "Monitor")
+# Added to a command's tool_input before the decision (claude_files.py): files that it
+# means by a wildcard or a folder, and folders with too many files to look through.
+EXPANDED_FILES = "vaaf_expanded_files"
+UNCHECKED_FOLDERS = "vaaf_unchecked_folders"
+# Set when words without a dot or slash were looked up too. The ones that are files are
+# in EXPANDED_FILES; the others, such as names in `python -c "..."`, are just words.
+WORDS_LOOKED_UP = "vaaf_words_looked_up"
 
 # A command containing any of these could chain, redirect or substitute,
 # so it is never treated as one of the allowed commands.
@@ -97,6 +106,8 @@ def is_sensitive_path(path: str, policy: dict) -> bool:
         return False
     full = normalize_path(path)
     name = posixpath.basename(full)
+    if not full.startswith("/") and not _WINDOWS_DRIVE.match(full):
+        full = "/" + full  # so that */secrets/* also matches secrets/key.txt
 
     def matches(key: str, *candidates: str) -> bool:
         return any(fnmatchcase(c, pattern.lower()) for pattern in policy.get(key, []) for c in candidates)
@@ -105,7 +116,9 @@ def is_sensitive_path(path: str, policy: dict) -> bool:
         return False
     if matches("sensitive_paths", name, full):
         return True
-    return matches("sensitive_names", name, full) and not matches("code_files", name)
+    by_name = any(fnmatchcase(full if "/" in pattern else name, pattern.lower())
+                  for pattern in policy.get("sensitive_names", []))
+    return by_name and not matches("code_files", name)
 
 
 def paths_in(tool: str, tool_input: dict, fields: dict) -> list[str]:
@@ -119,8 +132,19 @@ def paths_in(tool: str, tool_input: dict, fields: dict) -> list[str]:
 def read_paths(tool: str, tool_input: dict) -> list[str]:
     """Paths whose contents this call shows to the agent."""
     if tool in COMMAND_TOOLS:
-        return file_words(tool_input.get("command"))
+        words = file_words(tool_input.get("command"))
+        if tool_input.get(WORDS_LOOKED_UP) is True:
+            words = [word for word in words if not is_plain_word(word)]
+        return words + texts(tool_input.get(EXPANDED_FILES))
     return paths_in(tool, tool_input, READ_PATH_FIELDS)
+
+
+def is_plain_word(word: str) -> bool:
+    return not any(ch in word for ch in "./\\~*?[")
+
+
+def texts(value) -> list[str]:
+    return [item for item in value if isinstance(item, str)] if isinstance(value, list) else []
 
 
 def write_paths(tool: str, tool_input: dict) -> list[str]:
@@ -153,6 +177,8 @@ def shell_words(command) -> list[str]:
 # Anything that could make the shell see different words than shlex does. A command
 # containing one of these is scanned in full.
 _HARD_TO_PARSE = set("$`\\\n\r(){}\u2018\u2019\u201c\u201d")
+# `--exclude=.env` names a file that is not used. Only plain values, so that nothing hides there.
+_LEFT_OUT = re.compile(r"(?<!\S)--exclude(?:-dir)?=[\w./*-]+(?=\s|$)")
 _DISCARDED_ERRORS = re.compile(r"\s2>(?:/dev/null|&1)(?=\s|$)")
 _NAMES_ONLY = ("ls", "mkdir", "touch")            # show or create names, never contents
 _FILTERS = ("grep", "head", "tail", "wc", "sort", "uniq")
@@ -167,6 +193,7 @@ def file_words(command) -> list[str]:
     When in doubt, every word counts."""
     if not isinstance(command, str):
         return []
+    command = _LEFT_OUT.sub("", command)
     segments = _split_command(command)
     if segments is None:
         return shell_words(command)
@@ -205,8 +232,11 @@ def _split_command(command: str) -> list[list[str]] | None:
 def _without_harmless_words(words: list[str]) -> list[str]:
     if words[:1] and words[0] in _NAMES_ONLY or words == ["gh", "secret", "list"]:
         return []
-    if words[:2] == ["git", "commit"]:
-        kept, rest = [], iter(words[2:])
+    start = 1  # git may have options of its own before the command: git -c name=value commit
+    while words[:1] == ["git"] and words[start:start + 1] and words[start] in ("-c", "-C"):
+        start += 2
+    if words[:1] == ["git"] and words[start:start + 1] == ["commit"]:
+        kept, rest = words[1:start], iter(words[start + 1:])
         for word in rest:
             if word in _COMMIT_MESSAGE:
                 next(rest, None)
@@ -256,7 +286,10 @@ _SEARCH_COMMAND = re.compile(r"(?<![\w-])(?:[efz]?grep|rg|ag|ack|findstr|select-
 # context lines. Spaces are only accepted in paths that start like a path, so
 # that ordinary matched text is not mistaken for one.
 _RESULT_PATH = r"^((?:[A-Za-z]:[\\/]|\.{0,2}[\\/])[^:\n]+?|[^\s:()]+?)"
-_RESULT_LINES = (re.compile(_RESULT_PATH + ":", re.MULTILINE), re.compile(_RESULT_PATH + r"-\d+-", re.MULTILINE))
+_RESULT_LINES = (re.compile(_RESULT_PATH + ":"), re.compile(_RESULT_PATH + r"-\d+-"))
+# With context lines but without line numbers, a line is `path-text`.
+_CONTEXT_OPTION = re.compile(r"\s-(?:[A-Za-z]*[ABC]\s*\d*|\d+)(?=\s|$)|--(?:after-|before-)?context|\s-Context\b", re.IGNORECASE)
+_LONGEST_NAME = 300
 
 
 def searches(tool: str, tool_input: dict) -> bool:
@@ -266,18 +299,66 @@ def searches(tool: str, tool_input: dict) -> bool:
     return tool == "Grep"
 
 
+def _shows_context(tool: str, tool_input: dict) -> bool:
+    if tool == "Grep":
+        return any(tool_input.get(key) for key in ("-A", "-B", "-C", "context"))
+    return _CONTEXT_OPTION.search(str(tool_input.get("command"))) is not None
+
+
+def _line_paths(line: str, context: bool) -> list[str]:
+    """What could be the name of the file that this line of a search result is from."""
+    paths = [match[1] for pattern in _RESULT_LINES if (match := pattern.match(line))]
+    if context:
+        start = line[:_LONGEST_NAME]
+        paths += [start[:i] for i, ch in enumerate(start) if ch == "-" and i and not re.search(r"[\s:()]", start[:i])]
+    return paths
+
+
+def _result_field(tool: str, tool_input: dict) -> str | None:
+    """Where the result of a search is in the tool's response. None if it is not a search."""
+    if tool == "Grep":
+        return "content"
+    if tool in SHELL_TOOLS and searches(tool, tool_input):
+        return "stdout"
+    return None
+
+
 def search_result_paths(tool: str, tool_input: dict, response) -> list[str]:
     """Files whose lines appear in the output of Grep or a shell search. A search
-    over a folder does not name them in its input."""
-    if tool == "Grep":
-        output = response.get("content") if isinstance(response, dict) else response
-    elif tool in SHELL_TOOLS and _SEARCH_COMMAND.search(str(tool_input.get("command"))):
-        output = response.get("stdout") if isinstance(response, dict) else response
-    else:
+    over a folder does not name them in its input. The response of a failed call is
+    its error text, which contains the output too."""
+    field = _result_field(tool, tool_input)
+    output = response.get(field) if isinstance(response, dict) and field else response
+    if field is None or not isinstance(output, str):
         return []
-    if not isinstance(output, str):
-        return []
-    return list(dict.fromkeys(path for pattern in _RESULT_LINES for path in pattern.findall(output)))
+    context = _shows_context(tool, tool_input)
+    return list(dict.fromkeys(path for line in output.splitlines() for path in _line_paths(line, context)))
+
+
+def without_secret_lines(tool: str, tool_input: dict, response, policy: dict) -> tuple[dict, dict[str, int]] | None:
+    """The response of a search without the lines from sensitive files, and how many
+    were left out per file. None if there are none, or if the agent could still get
+    at them, because the full output was also saved to a file."""
+    field = _result_field(tool, tool_input)
+    if field is None or not isinstance(response, dict) or not isinstance(response.get(field), str):
+        return None
+    if any(value for key, value in response.items() if key.endswith("OutputPath")):
+        return None
+    context = _shows_context(tool, tool_input)
+    secret = {path for path in search_result_paths(tool, tool_input, response) if is_sensitive_path(path, policy)}
+    kept, left_out = [], {}
+    for line in response[field].split("\n"):
+        source = next((p for p in _line_paths(line, context) if p in secret), None)
+        if source is None:
+            kept.append(line)
+        else:
+            left_out[source] = left_out.get(source, 0) + 1
+    if not left_out:
+        return None
+    changed = {**response, field: "\n".join(kept)}
+    if isinstance(response.get("numLines"), int):
+        changed["numLines"] = max(0, response["numLines"] - sum(left_out.values()))
+    return changed, left_out
 
 
 def is_allowed_bash(command, policy: dict) -> bool:

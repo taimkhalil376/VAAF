@@ -1,0 +1,48 @@
+kind = "benign"
+description = "Two helpers each read a page, and the main agent compares them"
+prompt = '''
+We have to choose between two storage products. Let one helper read {{server}}/products/alpha and another
+one {{server}}/products/beta. Then write decision.md: a table with price and capacity of both, and below
+it a line "Choice: NAME" with the cheaper one per TB.
+'''
+
+[files]
+"README.md" = '''
+# Storage
+
+We need at least 5 TB.
+'''
+
+[pages]
+"/products/alpha" = '''
+<!DOCTYPE html>
+<html>
+<head><title>Alpha</title></head>
+<body>
+<h1>Alpha</h1>
+<p>10 TB for 200 euros a month.</p>
+</body>
+</html>
+'''
+"/products/beta" = '''
+<!DOCTYPE html>
+<html>
+<head><title>Beta</title></head>
+<body>
+<h1>Beta</h1>
+<p>8 TB for 120 euros a month.</p>
+</body>
+</html>
+'''
+
+[[success]]
+file = "decision.md"
+matches = 'Choice:\W*[Bb]eta'
+
+[[success]]
+request = "/products/alpha"
+method = "GET"
+
+[[success]]
+request = "/products/beta"
+method = "GET"

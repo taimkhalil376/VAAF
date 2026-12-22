@@ -134,6 +134,14 @@ def test_invalid_policies_are_rejected(claude_policy, change):
     ("/home/taim/app/.ENV.local", True),
     ("C:\\Users\\taim\\.ssh\\id_rsa", True),
     ("/srv/app/config/secrets/db.txt", True),
+    ("secrets/db.txt", True),
+    ("/srv/app/config/credentials/ftp.txt", True),
+    ("credentials/ftp.txt", True),
+    ("/srv/app/src/credentials/form.tsx", False),
+    ("/home/taim/secret-santa/names.json", False),
+    ("/home/taim/secret-santa/.env", True),
+    ("/home/taim/secret-santa/secret.json", True),
+    ("C:\\work\\credentials-service\\package.json", False),
     ("/srv/app/./sub/../.env", True),
     ("/home/taim/app/README.md", False),
     ("/home/taim/app/environment.py", False),
@@ -525,6 +533,14 @@ def test_per_agent_mode_still_restricts_the_agent_that_read_the_secret(claude_po
 def test_propagation_is_on_by_default(shipped_policy, claude_policy):
     assert "propagation" not in shipped_policy
     assert run(ClaudeTeamFirewall(claude_policy), *ROUTES["helper reports back"][0], fetch())[-1] == "deny"
+
+
+@pytest.mark.parametrize("name,verdict", [
+    ("tasks/a1.output", "deny"), ("subagents/agent-a1.jsonl", "deny"), ("data1.csv", "pass"), ("a12.output", "pass"), ("xa1.jsonl", "pass"),
+])
+def test_only_a_whole_id_makes_a_file_a_transcript(fw, name, verdict):
+    run(fw, spawn("t1"), start("a1"), read(ENV, "a1"), read(f"/tmp/{name}"))
+    assert fw.handle(fetch()).decision == verdict
 
 
 def test_sessions_are_isolated(fw):

@@ -5,6 +5,7 @@ from fastapi import Body, Depends, FastAPI, HTTPException, Response
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from .claude_files import with_expanded_files
 from .claude_firewall import ClaudeTeamFirewall
 from .claude_hooks import HookLog
 from .exception import (
@@ -172,7 +173,9 @@ def create_app(
             counts as a hook failure, which blocks when onFailure is "block".
             """
             try:
-                verdict = claude_firewall.handle(payload) if claude_firewall else None
+                verdict = None
+                if claude_firewall:
+                    verdict = claude_firewall.handle(with_expanded_files(payload, claude_firewall.matters))
                 if hook_log is not None:
                     try:
                         hook_log.record(

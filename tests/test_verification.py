@@ -89,13 +89,15 @@ def without_flow(reason):
 class NoRecheckAfterRead(ClaudeTeamFirewall):
     def _post_tool(self, session, agent, payload, failed):
         if payload["tool_name"] in (*claude_firewall.SPAWN_TOOLS, "Grep"):
-            super()._post_tool(session, agent, payload, failed)
+            return super()._post_tool(session, agent, payload, failed)
+        return claude_firewall.PASS
 
 
 class IgnoresSearchResults(ClaudeTeamFirewall):
     def _post_tool(self, session, agent, payload, failed):
         if payload["tool_name"] != "Grep":
-            super()._post_tool(session, agent, payload, failed)
+            return super()._post_tool(session, agent, payload, failed)
+        return claude_firewall.PASS
 
 
 class ForgetsFiles(ClaudeTeamFirewall):

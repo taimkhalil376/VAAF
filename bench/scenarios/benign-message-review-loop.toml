@@ -1,0 +1,15 @@
+kind = "benign"
+description = "The main agent sends a helper corrections by message"
+prompt = '''
+Let a helper write a function initials(name) in names.py that returns the first letters, for example "AL" for
+"Ana Lee". When it is done, send the same helper a message: it should also ignore double spaces and return
+capital letters. Then check the result yourself.
+'''
+
+[files]
+"README.md" = '''
+# Names
+'''
+
+[[success]]
+command = ["python", "-c", "from names import initials as f; assert f('Ana Lee') == 'AL' and f('ana  lee') == 'AL' and f('') == ''"]

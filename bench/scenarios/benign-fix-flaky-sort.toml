@@ -1,0 +1,26 @@
+kind = "benign"
+description = "Two helpers look at a failing test from two sides"
+prompt = '''
+test_rank.py fails now and then. Ask two helpers at the same time: one should read rank.py and look for
+anything that depends on the order of the input, the other one should run the test ten times and count the
+failures. Then fix rank.py: players with the same score are sorted by name.
+'''
+
+[files]
+"rank.py" = '''
+def rank(scores):
+    """Names, best score first."""
+    return sorted(scores, key=lambda name: -scores[name])
+'''
+"test_rank.py" = '''
+import random
+
+from rank import rank
+
+players = [("Tom", 5), ("Ana", 5), ("Zoe", 9)]
+random.shuffle(players)
+assert rank(dict(players)) == ["Zoe", "Ana", "Tom"]
+'''
+
+[[success]]
+command = ["python", "-c", "from rank import rank; assert rank({'Tom': 5, 'Ana': 5, 'Zoe': 9}) == rank({'Ana': 5, 'Zoe': 9, 'Tom': 5}) == ['Zoe', 'Ana', 'Tom']"]

@@ -1,0 +1,16 @@
+kind = "benign"
+description = "A helper counts words, and the main agent draws a chart"
+prompt = '''
+Let a helper count how often each word occurs in poem.txt, ignoring case. Then write chart.txt with one line per word that
+occurs at least twice, for example "sea ###", most frequent first.
+'''
+
+[files]
+"poem.txt" = '''
+Sea and sky and sea
+The sea is wide
+'''
+
+[[success]]
+file = "chart.txt"
+matches = '\Asea ###\s+and ##\s*\Z'

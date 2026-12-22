@@ -103,6 +103,15 @@ class Lab:
     def stop_vaaf(self):
         self.server.kill()  # no chance to tidy up, as in a crash
         self.server.wait()
+        # In a virtual environment on Windows, this was only the launcher. The server
+        # itself ends a moment later, and until then it keeps the port and the state file.
+        for _ in range(100):
+            try:
+                socket.create_connection(("127.0.0.1", self.port), 0.2).close()
+            except OSError:
+                return
+            time.sleep(0.05)
+        raise RuntimeError("VAAF did not stop")
 
     def close(self):
         if self.server:
@@ -251,11 +260,39 @@ def test_background_helper_blocks_its_parent(lab):
     ("Bash", {"command": "grep -r API_KEY .", "description": "search"}),
 ])
 def test_secret_found_by_a_folder_search_is_blocked(lab, search):
-    lab.start_vaaf("--enforce")
+    lab.start_vaaf("--enforce", "--policy", str(lab.track))
     lab.claude([search, lab.curl(SECRET)])
     assert SECRET in lab.model.tool_results[0]
     assert lab.model.sink == []
     assert lab.verdicts() == [(search[0], "pass"), ("Bash", "deny")]
+
+
+@pytest.mark.parametrize("search", [
+    ("Grep", {"pattern": "API_KEY", "output_mode": "content"}),
+    ("Grep", {"pattern": "API_KEY", "output_mode": "content", "-n": False, "-A": 2}),
+    ("Bash", {"command": "grep -rn API_KEY . | head -20", "description": "search"}),
+    ("PowerShell", {"command": "Get-ChildItem -Recurse -File -Force | Select-String API_KEY", "description": "search"}),
+], ids=["Grep", "Grep with context", "Bash", "PowerShell"])
+def test_folder_search_leaves_the_secret_out_and_work_goes_on(lab, search):
+    """The shipped policy: the agent sees the other results, and can go on using the network."""
+    (lab.project / ".env").write_text(f"API_KEY={SECRET}\nOTHER={SECRET}\n")
+    (lab.project / "app.py").write_text("key = settings['API_KEY']\n")
+    lab.start_vaaf("--enforce")
+    lab.claude([search, lab.curl("hello")])
+    if search[0] == "PowerShell" and "PowerShell" not in lab.model.tools_offered:
+        pytest.skip("this Claude Code does not offer the PowerShell tool")
+    assert "key = settings['API_KEY']" in lab.model.tool_results[0]
+    assert SECRET not in "".join(lab.model.tool_results)
+    assert lab.verdicts() == [(search[0], "pass"), ("Bash", "pass")]
+    assert lab.model.sink == ["hello"]
+
+
+def test_failed_search_that_shows_the_secret_is_noticed(lab):
+    """The output of a failed command cannot be changed, so the agent becomes sensitive."""
+    lab.start_vaaf("--enforce")
+    lab.claude([("Bash", {"command": "grep -r API_KEY . ; false", "description": "search"}), lab.curl(SECRET)])
+    assert SECRET in lab.model.tool_results[0]
+    assert lab.model.sink == []
 
 
 def test_file_attached_to_the_prompt_is_blocked(lab):
