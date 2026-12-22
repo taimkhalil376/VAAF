@@ -31,8 +31,14 @@ S = "s1"
 
 
 @pytest.fixture
-def claude_policy():
+def shipped_policy():
     return json.loads((ROOT / "policies" / "claude_code.json").read_text(encoding="utf-8"))
+
+
+@pytest.fixture
+def claude_policy(shipped_policy):
+    """The shipped policy, but reads of secrets go ahead, to test how labels move."""
+    return {**shipped_policy, "sensitive_read": "track"}
 
 
 @pytest.fixture
@@ -96,8 +102,15 @@ ENV = "/home/taim/demo/.env"
 
 # ---------------------------------------------------------------- policy
 
-def test_shipped_policy_is_valid(claude_policy):
-    assert validate_claude_policy(claude_policy)
+def test_shipped_policy_is_valid(shipped_policy, claude_policy):
+    assert shipped_policy["sensitive_read"] == "deny"
+    assert validate_claude_policy(shipped_policy) and validate_claude_policy(claude_policy)
+
+
+def test_older_policy_files_still_work(shipped_policy):
+    for key in ("sensitive_names", "code_files", "never_sensitive", "sensitive_read"):
+        del shipped_policy[key]
+    assert run(ClaudeTeamFirewall(shipped_policy), read(ENV), fetch()) == ["pass", "deny"]
 
 
 @pytest.mark.parametrize("change", [
@@ -105,6 +118,8 @@ def test_shipped_policy_is_valid(claude_policy):
     {"egress_tools": ["Read"]},          # overlaps local_tools
     {"sensitive_paths": [""]},
     {"extra": []},
+    {"sensitive_read": "allow"},
+    {"never_sensitive": "*.example"},
 ])
 def test_invalid_policies_are_rejected(claude_policy, change):
     claude_policy.update(change)

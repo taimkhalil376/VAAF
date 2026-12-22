@@ -1,8 +1,15 @@
 {
   "sensitive_paths": [
     ".env", ".env.*", "*.pem", "*.key", "id_rsa*", "id_ed25519*",
-    "*credentials*", "*secret*", "*/.ssh/*", "*/.aws/*", "*/secrets/*"
+    "*/.ssh/*", "*/.aws/*", "*/secrets/*"
   ],
+  "sensitive_names": ["*credentials*", "*secret*"],
+  "code_files": [
+    "*.py", "*.js", "*.jsx", "*.ts", "*.tsx", "*.go", "*.rs", "*.java", "*.rb",
+    "*.c", "*.h", "*.cpp", "*.cs", "*.html", "*.css", "*.md", "*.rst"
+  ],
+  "never_sensitive": ["*.example", "*.sample", "*.template", "*.dist", "*.pub"],
+  "sensitive_read": "deny",
   "egress_tools": ["WebFetch", "WebSearch"],
   "local_tools": [
     "Read", "Write", "Edit", "MultiEdit", "NotebookEdit", "Glob", "Grep",

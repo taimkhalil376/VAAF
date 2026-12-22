@@ -96,8 +96,21 @@ Print who started whom, and what was blocked:
 python -m examples.claude_code.agent_tree vaaf_hook_events.jsonl
 ```
 
+### Keeping secrets out without stopping work
+By default VAAF refuses to open a secret file and tells the agent to keep working with the setting's name instead of its value. The agent never sees the secret, so nothing else is restricted. `sensitive_read` in `policies/claude_code.json` controls this:
+
+| Value | An agent wants to open a secret file |
+|---|---|
+| `deny` (default) | Refused; the agent works on normally |
+| `ask` | A person decides. If they allow it, the agent becomes sensitive. Only for plain reads: shell commands that open a secret are refused |
+| `track` | Allowed; the agent becomes sensitive |
+
+A file is a secret if it matches `sensitive_paths`, or `sensitive_names` unless it is one of the `code_files`. Names in `never_sensitive`, such as `.env.example`, are always fine. Commit messages, search patterns and names passed to `ls` do not count as opening a file.
+
+`tests/test_useful_work.py` lists ordinary work that must never be blocked, and leaks that always must be. Add to it when you find a wrong block.
+
 ### How labels move
-An agent becomes **sensitive** when it reads a file matching `sensitive_paths` in `policies/claude_code.json`, or a file a sensitive agent wrote. Reading includes seeing the file's lines in search results and attaching it to a prompt with `@path`. The label then moves:
+Secrets can still get in, through search results, a file attached to a prompt with `@path`, or an approved read. The agent is then **sensitive**, and so is an agent that reads a file a sensitive agent wrote. The label moves:
 
 | From | To | When |
 |---|---|---|
@@ -130,6 +143,8 @@ VAAF_CLAUDE_BIN="$(command -v claude)" python -m pytest tests/test_real_claude_c
 ### Limits
 - Labels are in memory. After restarting VAAF, restart the Claude Code session.
 - Sensitivity comes from file paths, not content. Search output without file names (`grep -h`), wildcards such as `cat *`, renamed or obfuscated paths, and secrets from other sources are not detected.
+- Secrets written directly into source code or docs are not detected, whatever the file is called.
+- Programs an agent starts can still read secret files themselves. If one prints a secret, VAAF does not notice.
 - Bash and PowerShell are not a security boundary. Use Claude Code's sandbox as a second layer.
 - Only one label (`sensitive`) is used so far.
 

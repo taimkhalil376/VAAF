@@ -29,11 +29,12 @@ From each state, the checker tries every event that could come next, until no ne
 
 Each scope is a complete search over one set of channels between agents.
 
-| Scope | Agents | What the agents can do besides reading the secret |
+| Scope | Agents | What the agents can do besides learning the secret |
 |---|---|---|
 | `spawning` | main + 3 helpers | Start helpers, foreground or background, nested, with or without a type |
 | `spawn-kinds` | main + 2 | As above, plus other helper types and helpers started by a skill |
 | `files` | main + 2 + another session | Write and read a shared file |
+| `approved-reads` | main + 2 | Open the secret file with a person's approval; write and read a shared file |
 | `tasks` | main + 2 | Write and read the shared task list |
 | `transcripts` | main + 2 | Read each other's output files |
 | `messages` | main + 2 | Message each other, including waking finished helpers |
@@ -42,7 +43,27 @@ Each scope is a complete search over one set of channels between agents.
 | `messages-all` (slow) | main + 2 | Messages by id or name, where one helper's name is another's type |
 | `spawning-all` (slow) | main + 3 | Every kind of start |
 
-Reads happen in two steps, approval and execution, with any other event possible in between.
+The shipped policy refuses to open a secret file, so in these scopes agents learn the secret by accident, from search results. Reads happen in two steps, approval and execution, with any other event possible in between.
+
+## Over-blocking
+
+Blocking an agent that does not know the secret is a cost, not a failure, so the checker counts it: over all reachable states, the share of running agents without the secret that are denied egress. Add `--examples` to see a shortest way for it to happen.
+
+| Scope | Over-blocked |
+|---|---|
+| `messages` | 37.6% |
+| `names` | 22.9% |
+| `spawning` | 47.6% |
+| `spawn-kinds` | 36.1% |
+| `files` | 30.7% |
+| `approved-reads` | 42.4% |
+| `tasks` | 45.7% |
+| `transcripts` | 43.7% |
+| `other-session` | 22.8% |
+
+**This is not a false-alarm rate.** Every reachable state counts once, however unlikely it is, and in most of them somebody has already read the secret. Use it to compare two versions of the rules on the same scope. How often normal work is blocked has to be measured on real tasks (roadmap 2.5).
+
+The model also counts an agent as knowing the secret only once it has really received it, while the firewall labels it when it might. For example, a helper started just before its parent reads a secret is labelled, although its prompt was written earlier.
 
 ## What it found
 
@@ -59,7 +80,7 @@ All are fixed.
 
 ## How the checker itself is tested
 
-`tests/test_verification.py` breaks the firewall in 14 ways, one rule at a time, and requires the checker to report the expected violation in all 17 mutant and scope combinations. Without this, "no attack found" could just mean that the checker is blind.
+`tests/test_verification.py` breaks the firewall in 15 ways, one rule at a time, and requires the checker to report the expected violation in all 19 mutant and scope combinations. Without this, "no attack found" could just mean that the checker is blind.
 
 ## What it does not show
 

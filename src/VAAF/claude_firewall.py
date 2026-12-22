@@ -11,6 +11,11 @@ and the labels each one holds. Labels move:
   - from a helper back to its parent, and to anyone who messaged it, when it finishes,
   - from a sender to the recipients of SendMessage.
 
+By default an agent is not allowed to open a sensitive file at all, so it never
+becomes sensitive and can go on working (policy key "sensitive_read"). Labels
+cover the secrets that get in anyway: through search results, a file attached to
+the prompt, or a read that a person approved.
+
 A sensitive agent may not use tools that can send data out (see
 claude_policy.restriction_for_sensitive). The firewall only ever denies (or
 asks); it never answers "allow", so Claude Code's own permission checks
@@ -163,6 +168,12 @@ class ClaudeTeamFirewall:
             tool_input = {}
         cwd = _cwd(payload)
 
+        # 0. Keep the secret out, rather than stopping the agent afterwards. A refused
+        #    call exposes nothing, so it adds no label.
+        refusal = self._refuse_secret(tool, tool_input)
+        if refusal is not None:
+            return refusal
+
         # 1. Would this call expose sensitive data? Label first, so a crash or a
         #    lost PostToolUse can never leave the agent unlabelled. Because the
         #    label applies before step 2, a single shell command that both reads a
@@ -228,6 +239,23 @@ class ClaudeTeamFirewall:
         self._copy_labels(agent, child, "inherited from parent")
         # The Agent tool's result carries the helper's report to the parent.
         self._copy_labels(child, agent, "received a helper's report")
+
+    def _refuse_secret(self, tool: str, tool_input: dict) -> HookVerdict | None:
+        mode = self._policy.get("sensitive_read", "track")
+        if mode == "track":
+            return None
+        path = next((p for p in read_paths(tool, tool_input) if is_sensitive_path(p, self._policy)), None)
+        if path is None:
+            return None
+        # Only a plain read can be approved: a shell command could also send the secret
+        # on. If the read goes ahead, its PostToolUse labels the agent.
+        if mode == "ask" and tool not in COMMAND_TOOLS:
+            return HookVerdict("ask", f"VAAF: {path} holds secrets. If you allow this, the agent can no longer "
+                                      "use tools that can send data out.")
+        advice = "If the value itself is needed, " + (
+            "open the file with the Read tool so the user can decide." if mode == "ask" else "ask the user.")
+        return HookVerdict("deny", f"VAAF: {path} holds secrets, so this was not run. You can keep working: use the "
+                                   f"names of the settings, not their values, and do not look for another way in. {advice}")
 
     # ------------------------------------------------------------ helpers
 
@@ -350,4 +378,6 @@ class ClaudeTeamFirewall:
             self._add(target, label, why)
 
     def _block(self, reason: str) -> HookVerdict:
-        return HookVerdict(self._policy["decision"], f"VAAF: {reason}")
+        return HookVerdict(self._policy["decision"],
+                           f"VAAF: {reason}. Trying again another way will not help; "
+                           "continue with local work or ask the user to do this step.")
