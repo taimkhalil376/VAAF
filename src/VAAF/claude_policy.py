@@ -27,6 +27,11 @@ WRITE_PATH_FIELDS = {
     "NotebookEdit": ("notebook_path",),
 }
 SPAWN_TOOLS = ("Agent", "Task")
+# These can start helpers too, but never say which ones or of what type.
+INDIRECT_SPAWN_TOOLS = ("Skill", "Workflow")
+# The session's task list is shared by all its agents.
+TASK_WRITE_TOOLS = ("TaskCreate", "TaskUpdate")
+TASK_READ_TOOLS = ("TaskGet", "TaskList", "TaskUpdate")
 SHELL_TOOLS = ("Bash", "PowerShell")
 # Tools whose "command" is run by a shell. Monitor is not in SHELL_TOOLS because
 # it can also open a WebSocket, so a sensitive agent may not use it at all.
@@ -204,6 +209,8 @@ def restriction_for_sensitive(tool: str, tool_input: dict, policy: dict) -> str 
         if is_allowed_bash(tool_input.get("command"), policy):
             return None
         return f"{tool} commands could send data out (only plain allowed commands are permitted)"
+    if tool in SPAWN_TOOLS and tool_input.get("isolation") == "remote":
+        return "a remote helper runs outside this session, where VAAF cannot follow it"
     if tool in policy["local_tools"]:
         return None
     return f"{tool} is not a known local tool"

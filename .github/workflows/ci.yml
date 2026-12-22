@@ -10,6 +10,25 @@ permissions:
   contents: read
 
 jobs:
+  verification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        run: python -m pip install -e .
+
+      - name: Check the team firewall against every order of events
+        run: python -m verification.model_check --jobs 4
+
   tests:
     runs-on: ubuntu-latest
 
