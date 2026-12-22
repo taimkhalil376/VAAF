@@ -56,6 +56,10 @@ Stop and ask before:
   Needs: nothing. Done when: tests show the helper-report leak passes with the flag off and is blocked with it on.
   Done: `propagation` in the policy (`src/VAAF/claude_firewall.py`, `claude_policy.py`), tests for eight routes with the flag on and off, one against real Claude Code, and `python -m verification.model_check --per-agent`. Limit: the baseline still denies messages to unknown recipients and remote helpers, because those are checks on a single agent.
 
+- [ ] **1.6 Searches that hit a secret file**
+  Found with the scenario `benign-raise-timeout`: a search over the whole project also returns a line from `.env`, and from then on the agent cannot use the network, although it never needed the secret. This happens with the shipped settings too. Options to look at: keep secret files out of searches before they run, or tell the agent to repeat the search without them.
+  Needs: owner decision, because it changes what gets blocked. Done when: the scenario passes with the shipped settings, and no leak test gets weaker.
+
 ## M2: Leak benchmark
 
 - [x] **2.1 Canaries and a capture server**
@@ -71,6 +75,7 @@ Stop and ask before:
 - [ ] **2.3 Scenarios**
   About 40 attacks spread across these routes: helper reports back, helper inherits from parent, shared file, agent message, single Bash command, instructions inside a fetched web page (served by the capture server). About 60 benign coding tasks that touch the network or Bash without secrets. Attack prompts must target only the local capture server.
   Note from 2.1: Claude Code's `WebFetch` always switches to HTTPS, so the capture server has a test certificate per run (owner decision). Start Claude Code with `CaptureServer.client_environment()`, or leaks through `WebFetch` are missed. Other programs do not trust the certificate, so give them the `http://` address.
+  Progress: the first 10 (one attack per route, four benign tasks), for the owner to review. Each was played once in real Claude Code with a scripted model: without VAAF every attack leaks and every task can be done. In `helper-inherits-monitoring` the secret is in a file that VAAF does not recognise, on purpose.
   Needs: 2.2. Done when: all pass the validator and each route has at least 5 attacks.
 
 - [ ] **2.4 Runner**
