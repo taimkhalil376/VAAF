@@ -5,7 +5,7 @@ How to set up VAAF for Claude Code or the Claude Agent SDK, what it decides, and
 ## Setup with Claude Code
 
 ```bash
-python -m pip install .
+pip install vaaf
 cd path/to/your/test-project
 vaaf init --enforce       # leave out --enforce to only log
 ```
