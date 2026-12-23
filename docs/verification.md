@@ -16,7 +16,7 @@ They were written to make different mistakes, and they are compared with each ot
 `verification/model_check.py` searches for attacks on `ClaudeTeamFirewall`: any order of events in which an agent that knows a secret is allowed to send it out.
 
 ```bash
-python -m verification.model_check                 # about a minute on 12 cores
+python -m verification.model_check                 # a few minutes on 12 cores
 python -m verification.model_check messages-all spawning-all   # the slow scopes
 ```
 
@@ -89,7 +89,7 @@ On a desktop computer with 16 threads:
 | `python -m verification.sequences --events 8` | 3 agents, 8 events: 10.3 billion sequences | 4.5 min |
 | `python -m verification.sequences --agents 4 --events 5` | 4 agents, 5 events: 871,000 sequences | 18 s |
 | `python -m verification.sequences --agents 4 --events 6` | 4 agents, 6 events: 30.6 million sequences | 3 min |
-| `python -m verification.model_check` | default scopes | 1 to 2 min |
+| `python -m verification.model_check` | default scopes | 3 to 5 min |
 | `python -m verification.model_check messages-all spawning-all restarts-all` | slow scopes | about 15 min |
 
 CI runs the first line and the default scopes. All of them hold. With 3 agents, each further event takes three to five times as long. The model checker uses several processes (`--jobs`), the sequences one.
@@ -117,12 +117,12 @@ Blocking an agent that does not know the secret is a cost, not a failure, so the
 | `tasks` | 45.7% |
 | `transcripts` | 43.7% |
 | `other-session` | 22.8% |
-| `restarts` | 45.8% |
+| `restarts` | 53.3% |
 | `restarts-messages` | 69.0% |
 | `forks` | 34.8% |
 | `forks-restarts` | 83.5% |
 
-**This is not a false-alarm rate.** Every reachable state counts once, however unlikely it is, and in most of them somebody has already read the secret. Use it to compare two versions of the rules on the same scope. How often normal work is blocked has to be measured on real tasks (roadmap 2.5).
+**This is not a false-alarm rate.** Every reachable state counts once, however unlikely it is, and in most of them somebody has already read the secret. Use it to compare two versions of the rules on the same scope, and only if both have the same states: `restarts` rose from 45.8% when VAAF began to remember which sessions a new one could be a copy of, although it blocks nothing more there. How often normal work is blocked has to be measured on real tasks (roadmap 2.5).
 
 The model also counts an agent as knowing the secret only once it has really received it, while the firewall labels it when it might. For example, a helper started just before its parent reads a secret is labelled, although its prompt was written earlier.
 
