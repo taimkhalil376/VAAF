@@ -158,7 +158,7 @@ Stop and ask before:
 
 - [ ] **4.4 [owner] Release**
   Owner reviews, merges, tags v2.0 and publishes.
-  Prepared: version 2.0.0, `CHANGELOG.md`, the page for PyPI (`docs/pypi.md`) and the package's details. The steps for the owner are in `docs/release.md`. The name `vaaf` was free on PyPI on 23 December 2026.
+  Prepared: version 2.0.0, `CHANGELOG.md`, the page for PyPI (`docs/pypi.md`) and the package's details. The steps for the owner are in `docs/release.md`. Publishing a release on GitHub uploads the package to PyPI (`.github/workflows/release.yml`).
   Needs: everything above.
 
 ## M5: v3, the known gaps

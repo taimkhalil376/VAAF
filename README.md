@@ -13,7 +13,7 @@ Coding agents work in teams: a main agent starts helpers, and they exchange repo
 
 Both steps look harmless. Together they are a leak. VAAF follows the secret from agent to agent and refuses step 2.
 
-See it happen, in less than a minute and without Claude Code:
+See it happen, in less than a minute and without Claude Code. In a copy of this repository:
 
 ```bash
 python -m pip install -e .
@@ -63,10 +63,10 @@ VAAF only ever refuses or stays silent. It never approves anything, so Claude Co
 [The guide](docs/team_firewall.md) has all rules, settings and known gaps.
 
 ## Quick start
-You need Python 3.11 and Claude Code 2.1.295 or later. VAAF is not on PyPI yet, so install it from a copy of this repository:
+You need Python 3.11 or later, and Claude Code 2.1.295 or later:
 
 ```bash
-python -m pip install .
+pip install vaaf
 cd path/to/your/test-project
 vaaf init --enforce
 ```

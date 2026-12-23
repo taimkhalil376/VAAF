@@ -1,66 +1,46 @@
 # Releasing a version
 
-For the owner. The commands work in PowerShell and in Bash, in a fresh checkout of `main`.
+For the owner. When you publish a release on GitHub, `.github/workflows/release.yml` builds the package and uploads it to PyPI. You need no token and no commands.
 
 **An upload to PyPI cannot be undone.** A version can be hidden there, but its number can never be used again.
 
-## 1. Decide
+## Once: let PyPI trust this repository
 
-- [ ] The checks on `main` are green.
-- [ ] `docs/writeup.md`: settle the places marked `TODO(owner)`, or leave the word "Draft" at the top.
-- [ ] The version in `pyproject.toml` is the one you want.
-- [ ] In `CHANGELOG.md`, replace "not released yet" with the date.
-- [ ] In `README.md`, under "Quick start", replace the sentence that VAAF is not on PyPI yet, and `python -m pip install .`, with `pip install vaaf`. Do the same in `docs/team_firewall.md`.
+1. Create an account on [pypi.org](https://pypi.org/account/register/), confirm the email address, and turn on two-factor login (PyPI asks for it).
+2. Open [pypi.org/manage/account/publishing](https://pypi.org/manage/account/publishing/). Under "Add a new pending publisher", choose GitHub and fill in:
 
-Commit this, open a pull request, wait until it is green, and merge it.
+   | Field | Value |
+   |---|---|
+   | PyPI Project Name | `vaaf` |
+   | Owner | `taimkhalil376` |
+   | Repository name | `VAAF` |
+   | Workflow name | `release.yml` |
+   | Environment name | `pypi` |
 
-## 2. Build and look
+3. Click "Add".
 
-```bash
-git switch main
-git pull
-python -m pip install build twine
-python -m build
-python -m twine check dist/*
-```
+This does not reserve the name `vaaf`. Only the first upload does.
 
-`dist/` must hold exactly two files, both with the new version. If there are older ones, delete them first.
+## For each version
 
-## 3. Try it on TestPyPI (recommended for the first time)
+1. In a pull request: set the version in `pyproject.toml`, and add an entry with the date to `CHANGELOG.md`. The check called `build` builds the package and tries it, without uploading it. Merge when everything is green.
+2. Wait until the checks on `main` are green too.
+3. On GitHub, open [a new release](https://github.com/taimkhalil376/VAAF/releases/new):
+   - "Choose a tag": type `v` and the version, such as `v2.0.0`, and pick "Create new tag on publish". The target is `main`.
+   - Title: `VAAF 2.0.0`. Description: the entry from `CHANGELOG.md`.
+   - Click "Publish release". **This is the step that uploads.**
+4. Watch the workflow "Release" under [Actions](https://github.com/taimkhalil376/VAAF/actions). It takes a few minutes.
+5. Look at [pypi.org/project/vaaf](https://pypi.org/project/vaaf/), and try it in a new folder:
 
-This needs an account on [test.pypi.org](https://test.pypi.org) and an API token from there. When `twine` asks, paste the token yourself. Never put it into a file of this repository or into a chat.
+   ```bash
+   python -m venv try
+   try/bin/python -m pip install vaaf        # Windows: try\Scripts\python -m pip install vaaf
+   try/bin/vaaf --version                    # Windows: try\Scripts\vaaf --version
+   ```
 
-```bash
-python -m twine upload --repository testpypi dist/*
-```
+## If the upload fails
 
-Look at the page of the project there: does the description look right, and do the links work?
-
-## 4. Publish
-
-This needs an account on [pypi.org](https://pypi.org), with two-factor login, and a token from there. For the first upload, the token has to be valid for the whole account. Afterwards, replace it with one for this project only.
-
-```bash
-python -m twine upload dist/*
-```
-
-Then mark the version in Git and on GitHub:
-
-```bash
-git tag -a v2.0.0 -m "VAAF 2.0.0"
-git push origin v2.0.0
-gh release create v2.0.0 dist/* --title "VAAF 2.0.0" --notes "See CHANGELOG.md"
-```
-
-## 5. Check
-
-In a new folder:
-
-```bash
-python -m venv try
-try/bin/python -m pip install vaaf        # Windows: try\Scripts\python -m pip install vaaf
-try/bin/vaaf --version                    # Windows: try\Scripts\vaaf --version
-```
+Nothing was published then. Usually one of the five values on PyPI does not match. Correct it, open the failed run under Actions, and choose "Re-run failed jobs". If the tag does not match the version in `pyproject.toml`, delete the release and the tag, and start again at step 3.
 
 ## Worth setting once on GitHub
 

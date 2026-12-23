@@ -1,6 +1,6 @@
 # Changes
 
-## 2.0.0 (not released yet)
+## 2.0.0 (23 December 2026)
 
 New: **the team firewall**, for Claude Code and apps built with the Claude Agent SDK. It keeps agents from opening secret files, and follows a secret that got in anyway from agent to agent.
 
