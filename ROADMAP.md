@@ -136,9 +136,10 @@ Stop and ask before:
 
 ## M4: Release
 
-- [ ] **4.1 Docs refresh**
+- [x] **4.1 Docs refresh**
   Rewrite `README.md` around the team firewall; update `docs/architecture.md` and `docs/threat_model.md` (remove outdated claims such as "no authentication"), with a diagram of how labels move.
   Needs: 1.2.
+  Done: the README leads with the team firewall, its results and the diagram. Details moved to `docs/team_firewall.md`. The architecture and the threat model now cover both firewalls. `tests/test_docs.py` compares the README's numbers with the result files, and checks links, commands, policy keys and module names. The examples of known gaps were tried against the firewall. Newly written down: a lost report after a tool call is not noticed, and VAAF does not protect its own setup from agents.
 
 - [ ] **4.2 Demo**
   A script that replays a recorded team leak twice (without and with VAAF) and prints the agent tree, for recording a 2-minute video. Plus instructions for doing the same live in Claude Code.

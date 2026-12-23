@@ -1,10 +1,102 @@
-# VAAF — System Architecture
+# VAAF: System Architecture
 
-## 1. Overview
+VAAF (Verifiable Agent Action Firewall) decides with fixed rules whether AI agents may carry out an action. It keeps its security state, sticky **labels**, outside the agents. This repository has two firewalls that share this idea:
 
-VAAF (Verifiable Agent Action Firewall) is an experimental, deterministic, model-independent policy layer that decides whether actions proposed by AI agents may run. It separates probabilistic agent reasoning from deterministic authorization, and keeps security state (labels) outside the agent.
+| | For | State |
+|---|---|---|
+| [The team firewall](#the-team-firewall) | Teams of agents in Claude Code, or in apps built with the Claude Agent SDK | Labels of agents and files, saved on disk |
+| [The action firewall](#the-action-firewall) | Any agent that sends its actions to VAAF through Python, a REST API or an egress proxy | Labels of agents, sessions and branches, in memory |
 
-VAAF v1 can be used in two ways:
+They run separately: `vaaf serve` answers the hooks of Claude Code, and denies every action that is sent to the action firewall's endpoints.
+
+## The team firewall
+
+What it decides, and how to use it, is described in [the guide](team_firewall.md). This section is about how it is built.
+
+### The path of an event
+
+Claude Code reports what its agents do as *hook events*. It waits for the answer before it goes on.
+
+```mermaid
+sequenceDiagram
+    participant A as Agent
+    participant C as Claude Code
+    participant V as VAAF
+    A->>C: wants to use a tool
+    C->>V: PreToolUse
+    Note over V: 1. look up files and forks on disk<br>2. refuse to open a secret<br>3. label the agent if the call exposes one<br>4. judge the call with that label<br>5. pass labels on, save them
+    V-->>C: nothing, or "deny" with a reason
+    C->>C: own permission check, run the tool
+    C->>V: PostToolUse with the result
+    Note over V: take secret lines out of search results,<br>label the agent if something else got through
+    V-->>C: nothing, or the cleaned result
+    C-->>A: result
+```
+
+`UserPromptSubmit` shows which files are attached to a prompt, `SubagentStart` and `SubagentStop` show when a helper starts and reports back.
+
+### Components
+
+```mermaid
+flowchart LR
+    CC[Claude Code] -->|HTTP, token| API[api.py]
+    SDK[App with the Agent SDK] -->|function call| AD[agent_sdk.py]
+    API --> EV[claude_events.py]
+    AD --> EV
+    EV --> LK[claude_files.py<br>claude_forks.py]
+    EV --> FW[claude_firewall.py]
+    EV --> LOG[claude_hooks.py] --> JL[(Event log)]
+    LK -.->|reads| DISK[(Project files,<br>transcripts)]
+    FW --> PO[claude_policy.py<br>claude_text.py]
+    FW --> ST[claude_state.py] --> DB[(Saved labels)]
+```
+
+| Component | Responsibility |
+|---|---|
+| `claude_events.py` | What happens with an event, however it arrived: look up, decide, log. |
+| `claude_files.py` | Which files a command means by a wildcard or folder, and which of its words are not files. |
+| `claude_forks.py` | Whether a session is a copy of a sensitive one, from the message ids in Claude Code's transcripts. |
+| `claude_firewall.py` | The rules: who is sensitive, how labels move, what is refused. |
+| `claude_policy.py` | Pure functions: which files and commands count as sensitive, which tools can send data out. |
+| `claude_text.py` | Which parts of a shell command are only text. |
+| `claude_state.py` | Saves the state in an SQLite file. |
+| `claude_hooks.py` | The event log. It never decides anything. |
+| `agent_tree.py` | Draws the log as a tree of agents (`vaaf tree`). |
+| `api.py`, `cli.py`, `claude_settings.py` | The HTTP endpoint `/hooks/claude`, the `vaaf` command, and the hooks in Claude Code's settings. |
+| `agent_sdk.py` | Hands the events of the Claude Agent SDK over. |
+
+### Design rules
+
+- **Decisions are deterministic.** No model, randomness, clock or network. What has to be looked up on disk is looked up before the decision and added to the event. The same event, policy and state then give the same answer.
+- **Label before deciding.** A call that would expose a secret labels the agent before the same call is judged. So one command that reads and sends a secret is refused too.
+- **Labels are never removed.**
+- **Never allow.** The answer is a refusal, a question to the user, or nothing. Claude Code's own permission checks still run.
+- **One event at a time.** A lock keeps events of parallel agents apart.
+
+### When something fails
+
+| What fails | What happens |
+|---|---|
+| VAAF is not running, crashes, or takes too long before a tool call | Claude Code blocks the call (`onFailure: "block"`, in the SDK `on_failure`) |
+| The saved state cannot be read or written | Everything that can send data out is refused |
+| VAAF restarts while tools are running | Agents that may have learned a secret meanwhile count as sensitive |
+| The state file is used by another VAAF | `vaaf serve` does not start |
+| The event log cannot be written | The decision stays the same |
+| The report after a tool call is lost | **Not noticed while VAAF keeps running.** The agent sees the original result |
+
+### How it is tested
+
+Two checkers and their limits are described in [Verification](verification.md), the benchmark in [bench/](../bench/README.md), and the tests with real Claude Code in [the guide](team_firewall.md#testing-against-real-claude-code).
+
+## The action firewall
+
+The first part of the project, called v1 below. The benchmark and the checkers do not cover it.
+
+### 1. Overview
+
+The action firewall is an experimental, deterministic, model-independent policy layer that decides whether actions proposed by AI agents may run. It separates probabilistic agent reasoning from deterministic authorization.
+
+It can be used in two ways:
 
 - **As an executor**, for local tools: VAAF decides, runs the tool through its registry and records the outcome (`submit_action`, `submit_branch_action`).
 - **As a decision service**, for an egress proxy: VAAF only decides. The proxy forwards allowed requests itself and reports the outcome back (`decide_request`, `report_outcome`, and the `/decide` HTTP endpoint). This is the path used for HTTP traffic.
@@ -13,7 +105,7 @@ It also supports **forked execution**: a session can be forked into branches tha
 
 The trust model is described in the [threat model](threat_model.md).
 
-## 2. Components
+### 2. Components
 
 ```mermaid
 flowchart TD
@@ -53,7 +145,7 @@ flowchart TD
 | `audit.py` | Audit event construction and JSONL append logging. |
 | `exception.py` | `VAAFError` and its subclasses. |
 
-## 3. Decision pipeline
+### 3. Decision pipeline
 
 `decide(action, state, policy, *, in_branch=False)` is the core. It is pure: no execution, no I/O, no clock and no changes to state, policy or action. The same inputs always produce the same verdict.
 
@@ -80,9 +172,9 @@ Precedence is fixed: denials first, then approval, then argument checks, and HOL
 
 `record_outcome(action, state, policy, status)` runs after the action did or did not execute. It only ever **adds** labels: a `SUCCESS` on an action with a sensitive argument value adds `sensitive`. Failed, held or unexecuted actions add nothing.
 
-## 4. Data model
+### 4. Data model
 
-### Action and HTTP actions
+#### Action and HTTP actions
 
 An `Action` is a tool name and a dictionary of arguments. An HTTP request is represented as an action:
 
@@ -93,7 +185,7 @@ http_action("POST", "API.GitHub.com", "/repos/o/r/issues", '{"title": "x"}')
 
 Supported methods: `get`, `head`, `post`, `put`, `patch`, `delete`. Method and host are lowercased. A host must be a bare hostname (no scheme, port, path, credentials, wildcard, whitespace or trailing dot). A path must start with `/`. HTTP headers are deliberately not part of the action.
 
-### Decisions
+#### Decisions
 
 | Decision | Reasons |
 |---|---|
@@ -106,7 +198,7 @@ Supported methods: `get`, `head`, `post`, `put`, `patch`, `delete`. Method and h
 
 `ExecutionStatus`: `NOT_EXECUTED`, `SUCCESS`, `FAILED`, `HELD`. `AuditStatus`: `NOT_ATTEMPTED`, `SUCCESS`, `FAILED`.
 
-### Labels
+#### Labels
 
 `AgentState.labels` is a set of strings recording what an agent has been exposed to. v1 sets one label, `sensitive`. Labels are **sticky**: no code path removes one. `has_accessed_sens_info` remains as a view of `"sensitive" in labels`. Setting it to `True` adds the label, and setting it to `False` raises `ValueError`.
 
@@ -118,7 +210,7 @@ Labels live at three levels:
 | Session | `AgentState` of the session | Into the agent after every session action or reported outcome. |
 | Branch | `AgentState` of the branch | Into its parent **only on commit**. Discarded with the branch. |
 
-### Branches
+#### Branches
 
 ```mermaid
 stateDiagram-v2
@@ -135,13 +227,13 @@ stateDiagram-v2
 - `discard(branch_id)`: the branch and its subtree are discarded, with their labels, held actions and pending decisions.
 - Forks nest to any depth.
 
-### Held actions and pending decisions
+#### Held actions and pending decisions
 
 - **Held actions**: effectful actions decided as HOLD inside a branch are stored as deep copies, in order. VAAF never executes them.
 - **Pending decisions**: every ALLOW from `decide_request` gets a one-time `decision_id`. `report_outcome(decision_id, succeeded)` applies `record_outcome` to the action that VAAF stored, not to anything the reporter sends. Each id is accepted once, and only from the agent that owns it.
 - **Fail closed:** a session or branch with unreported outcomes cannot be forked or committed. Otherwise a sensitive read could leave its branch without its label.
 
-## 5. Policy
+### 5. Policy
 
 A policy is a JSON object with exactly these keys:
 
@@ -160,9 +252,9 @@ The three tool lists must be disjoint. All list entries must be non-blank string
 
 Checks that fail closed even if policy validation is skipped: an unknown rule type denies, and a malformed host never matches, even if it is listed.
 
-## 6. Interfaces
+### 6. Interfaces
 
-### Python (`FirewallService`)
+#### Python (`FirewallService`)
 
 ```python
 create_session(agent_id) -> str
@@ -184,9 +276,9 @@ report_outcome(decision_id, agent_id, succeeded: bool) -> None
 
 All operations run under one `threading.Lock`, so they are serialized within a process.
 
-### HTTP (`create_app(service, api_keys)`)
+#### HTTP (`create_app(service, api_keys)`)
 
-Every endpoint except `/health` requires `Authorization: Bearer <token>`. The token maps to an agent id.
+`/hooks/claude` belongs to the team firewall and only exists if the app was created with it. Every endpoint except `/health` requires `Authorization: Bearer <token>`. The token maps to an agent id.
 
 | Method and path | Body | Success |
 |---|---|---|
@@ -213,7 +305,7 @@ Only VAAF's own exceptions are translated. Anything else is a bug and surfaces a
 
 The same app runs on a Unix socket (`uvicorn ... --uds /run/vaaf.sock`) or on localhost TCP (`--port 8765`).
 
-### Proxy flow
+#### Proxy flow
 
 ```mermaid
 sequenceDiagram
@@ -233,13 +325,13 @@ sequenceDiagram
     P->>U: replay released requests in order
 ```
 
-## 7. Auditing
+### 7. Auditing
 
 `process_action` (the executor path) writes one JSONL event per processed action when an `AuditLogger` is configured. Malformed actions produce a minimal rejection event. Events contain metadata (ids, timestamp, tool, decision, reason, execution status, sensitive state before and after), not raw arguments or results. A logging failure does not undo execution or labels; it is reported in `audit_status`.
 
 **The proxy path (`decide_request`, `report_outcome`) is not audited in v1.** It records history on the session or branch state only.
 
-## 8. Testing
+### 8. Testing
 
 The suite covers, among other things:
 
@@ -253,9 +345,9 @@ The suite covers, among other things:
 - **Concurrency**: serialized processing, with no restriction bypass under concurrent submissions.
 - **Shipped configuration**: `policies/default.json` is valid and the demo runs.
 
-New security-relevant tests were checked by deliberately breaking the implementation and confirming that the tests fail. Passing tests are regression evidence, not formal verification.
+New security-relevant tests were checked by deliberately breaking the implementation and confirming that the tests fail. Passing tests are regression evidence, not formal verification. The checkers for the team firewall do not cover this part.
 
-## 9. Limitations (v1)
+### 9. Limitations (v1)
 
 - All state (sessions, branches, labels, pending decisions) is in memory in one process. A restart loses it, and several workers would not share it.
 - API keys are a static mapping, with no rotation.
@@ -269,8 +361,6 @@ New security-relevant tests were checked by deliberately breaking the implementa
 - No approval workflow, rate limits or SQL schema. The built-in non-HTTP tools are mocks.
 - The Python process is not an isolation boundary: code running inside it can bypass VAAF.
 
-## 10. After v1
+### 10. Not planned for v2
 
-Tracked as "after v1" issues: auditing the proxy path, persistent and shared state, untrusted-input labels by host, a human approval flow, rate limits, wildcard hosts, a SQL action schema, and evaluation on AgentDojo.
-
-VAAF is an experimental research prototype, not a production security product.
+Ideas for later, see also the [roadmap](../ROADMAP.md): auditing the proxy path, persistent and shared state, untrusted-input labels by host, a human approval flow, rate limits, wildcard hosts, a SQL action schema, and evaluation on AgentDojo.
