@@ -22,6 +22,9 @@ With the policy key "propagation" set to false, labels stay on the agent that re
 the secret and none of the moves above happen. That is what checking each agent
 alone would do. It is less safe, and exists to measure what team tracking adds.
 
+No agent may change VAAF's own setup, such as Claude Code's settings with the hooks,
+without asking the user (claude_setup.py). Where Claude Code would not ask, it is refused.
+
 A sensitive agent may not use tools that can send data out (see
 claude_policy.restriction_for_sensitive). The firewall only ever denies (or
 asks); it never answers "allow", so Claude Code's own permission checks
@@ -69,6 +72,7 @@ from .claude_policy import (
     without_secret_lines,
     write_paths,
 )
+from .claude_setup import threatens_setup
 from .claude_state import (
     FileLabels,
     OpenCall,
@@ -82,6 +86,9 @@ from .claude_state import (
 from .models import SENSITIVE
 
 MAIN = "main"
+# Permission modes of Claude Code in which "ask" always reaches the user. With bypassPermissions,
+# Claude Code 2.1.354 ignores it for files in .claude and goes ahead.
+ASKING_MODES = ("default", "acceptEdits", "plan")
 
 
 @dataclass(frozen=True)
@@ -139,11 +146,20 @@ class ClaudeTeamFirewall:
         # session -> the sessions that were sensitive when it was first seen, so it can be a copy
         # of them. None once that was checked. Not saved: after a restart, all are checked again.
         self._possible_originals: dict[str, set[str] | None] = {}
+        self._own_files: set[str] = set()  # files that no agent may change without asking
         self._store: StateStore | None = None
         self._unsaved_files: set[str] = set()
         self.state_problem: str | None = None  # why the saved state could not be used
         if state_path is not None:
+            self.protect(state_path, Path(f"{state_path}-journal"))
             self._load(state_path)
+        package = Path(__file__).resolve().parent
+        if "site-packages" in package.parts:  # not when someone works on VAAF itself
+            self.protect(package)
+
+    def protect(self, *paths: Path) -> None:
+        """Files or folders of VAAF that no agent may change without asking the user."""
+        self._own_files |= {normalize_path(str(path.absolute())) for path in paths}
 
     def close(self) -> None:
         with self._lock:
@@ -220,6 +236,20 @@ class ClaudeTeamFirewall:
     # ------------------------------------------------------------ events
 
     def _pre_tool(self, session: str, agent: TeamAgent, payload: dict) -> HookVerdict:
+        verdict = self._judge(session, agent, payload)
+        tool_input = payload.get("tool_input")
+        if verdict.decision != "pass" or not isinstance(tool_input, dict):
+            return verdict
+        threatened = threatens_setup(payload["tool_name"], tool_input, _cwd(payload), payload.get("transcript_path"), self._own_files)
+        if threatened is None:
+            return verdict
+        reason = (f"VAAF: this could change {threatened}, and switch VAAF's protection off. Only the user can "
+                  "decide that. If it is not needed for the task, continue without it.")
+        if payload.get("permission_mode") in ASKING_MODES:
+            return HookVerdict("ask", reason)
+        return HookVerdict("deny", f"{reason} Otherwise, tell the user what to change; they can do it themselves.")
+
+    def _judge(self, session: str, agent: TeamAgent, payload: dict) -> HookVerdict:
         tool = payload.get("tool_name")
         tool_input = payload.get("tool_input")
         if not isinstance(tool, str) or not tool:
@@ -372,7 +402,8 @@ class ClaudeTeamFirewall:
         if verdict.decision == "deny" or not isinstance(tool_use_id, str) or not isinstance(tool_input, dict):
             return
         paths = read_paths(tool, tool_input)
-        could_reveal = verdict.decision == "ask" or searches(tool, tool_input)
+        could_reveal = searches(tool, tool_input) or (
+            verdict.decision == "ask" and any(is_sensitive_path(path, self._policy) for path in paths))
         if SENSITIVE not in agent.labels and (paths or could_reveal or tool in TASK_READ_TOOLS):
             self._open_calls.setdefault(session, {})[tool_use_id] = OpenCall(
                 agent.key, tool, paths, _cwd(payload), could_reveal)

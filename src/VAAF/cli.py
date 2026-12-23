@@ -84,6 +84,7 @@ def serve(args) -> None:
         try:
             policy = json.loads(args.policy.read_text(encoding="utf-8-sig")) if args.policy else shipped_policy()
             firewall = ClaudeTeamFirewall(policy, state)
+            firewall.protect(Path(args.log), *([args.policy] if args.policy else []))
         except StoreBusy:
             sys.exit(f"vaaf: another `vaaf serve` is using {state}. Stop it first, or give this one its own "
                      "file with --state.")

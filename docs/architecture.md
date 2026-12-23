@@ -47,7 +47,7 @@ flowchart LR
     EV --> FW[claude_firewall.py]
     EV --> LOG[claude_hooks.py] --> JL[(Event log)]
     LK -.->|reads| DISK[(Project files,<br>transcripts)]
-    FW --> PO[claude_policy.py<br>claude_text.py]
+    FW --> PO[claude_policy.py<br>claude_text.py<br>claude_setup.py]
     FW --> ST[claude_state.py] --> DB[(Saved labels)]
 ```
 
@@ -59,6 +59,7 @@ flowchart LR
 | `claude_firewall.py` | The rules: who is sensitive, how labels move, what is refused. |
 | `claude_policy.py` | Pure functions: which files and commands count as sensitive, which tools can send data out. |
 | `claude_text.py` | Which parts of a shell command are only text. |
+| `claude_setup.py` | Which calls could switch VAAF off. |
 | `claude_state.py` | Saves the state in an SQLite file. |
 | `claude_hooks.py` | The event log. It never decides anything. |
 | `agent_tree.py` | Draws the log as a tree of agents (`vaaf tree`). |

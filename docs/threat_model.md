@@ -35,7 +35,7 @@ Someone who can influence what an agent reads or is asked to do, for example wit
 | VAAF is stopped, crashes or hangs | Claude Code blocks tool calls (from version 2.1.295) | Older versions go ahead without VAAF |
 | The saved state is damaged or cannot be written | Everything that can send data out is refused | If the state file is deleted, VAAF starts from nothing |
 | Another program on the machine sends false events | The endpoint only listens on 127.0.0.1 and needs a token | Programs of the same user can read the token. The user's machine is trusted |
-| An agent changes the hooks in `.claude/settings.json` or VAAF's files | **Nothing.** VAAF does not protect its own setup | Claude Code's permission checks and its sandbox have to |
+| An agent switches VAAF off: it changes Claude Code's settings or VAAF's files, or stops or reconfigures VAAF | Asks the user, or refuses where Claude Code would not ask | A program that does the same, commands that hide it, and Git commands that restore older files |
 
 ## Not covered
 

@@ -81,6 +81,11 @@ Stop and ask before:
   Needs: 1.4. Done when: the `forked` test in `tests/test_real_agent_sdk.py` passes, and an ordinary fork is not restricted.
   Done: `src/VAAF/claude_forks.py` compares the message ids in the transcripts, because a session that got the secret with its prompt has no tool call. It does so once, at a session's first tool call, and only if a sensitive session exists. At that moment Claude Code has not written the copied messages yet, so VAAF waits for them (under 50 ms when measured, 2 s at most). If it cannot find out, the session counts as sensitive. Checked in real Claude Code, with the Agent SDK, and by the model checker (`forks`, `forks-restarts`). Limit: the checker assumes that the look at the transcripts is right.
 
+- [x] **1.11 Protect VAAF's own setup**
+  An agent could switch VAAF off by changing Claude Code's settings. In the modes `default` and `acceptEdits`, Claude Code protects them itself, but `vaaf init` got through; with `bypassPermissions`, the secret got out in six of seven attacks. This is a new rule; the owner asked for it.
+  Needs: nothing. Done when: these attacks fail in real Claude Code, and ordinary work is not disturbed.
+  Done: `src/VAAF/claude_setup.py`. VAAF asks the user, or refuses in modes in which Claude Code may not ask. All seven attacks fail with `bypassPermissions`; three of them are tests with real Claude Code, in two modes. None of 2,504 calls recorded in the benchmark is affected. Limit: programs that an agent starts, and Git commands that restore older settings.
+
 ## M2: Leak benchmark
 
 - [x] **2.1 Canaries and a capture server**
@@ -139,7 +144,7 @@ Stop and ask before:
 - [x] **4.1 Docs refresh**
   Rewrite `README.md` around the team firewall; update `docs/architecture.md` and `docs/threat_model.md` (remove outdated claims such as "no authentication"), with a diagram of how labels move.
   Needs: 1.2.
-  Done: the README leads with the team firewall, its results and the diagram. Details moved to `docs/team_firewall.md`. The architecture and the threat model now cover both firewalls. `tests/test_docs.py` compares the README's numbers with the result files, and checks links, commands, policy keys and module names. The examples of known gaps were tried against the firewall. Newly written down: a lost report after a tool call is not noticed, and VAAF does not protect its own setup from agents.
+  Done: the README leads with the team firewall, its results and the diagram. Details moved to `docs/team_firewall.md`. The architecture and the threat model now cover both firewalls. `tests/test_docs.py` compares the README's numbers with the result files, and checks links, commands, policy keys and module names. The examples of known gaps were tried against the firewall. Newly written down: a lost report after a tool call is not noticed, and VAAF did not protect its own setup from agents (fixed in 1.11).
 
 - [ ] **4.2 Demo**
   A script that replays a recorded team leak twice (without and with VAAF) and prints the agent tree, for recording a 2-minute video. Plus instructions for doing the same live in Claude Code.

@@ -36,7 +36,10 @@ def create_firewall(policy: Path | str | None = None, state: Path | str | None =
     the shipped ones. Without a state file, labels are lost when the app ends, so do not
     resume sessions from an earlier run then. Raises StoreBusy if another VAAF uses the file."""
     rules = json.loads(Path(policy).read_text(encoding="utf-8-sig")) if policy is not None else shipped_policy()
-    return ClaudeTeamFirewall(rules, Path(state) if state is not None else None)
+    firewall = ClaudeTeamFirewall(rules, Path(state) if state is not None else None)
+    if policy is not None:
+        firewall.protect(Path(policy))
+    return firewall
 
 
 def hook_callback(firewall: ClaudeTeamFirewall, log: HookLog | None = None):
@@ -61,6 +64,8 @@ def vaaf_hooks(firewall: ClaudeTeamFirewall, log: HookLog | None = None) -> dict
         from claude_agent_sdk import HookMatcher
     except ImportError as error:
         raise ImportError(f'VAAF needs the Claude Agent SDK here: pip install "claude-agent-sdk>={MINIMUM_SDK}"') from error
+    if log is not None:
+        firewall.protect(Path(log.path))
     callback, hooks = hook_callback(firewall, log), {}
     for event in ENFORCE_EVENTS:
         # Nothing may get past VAAF because it failed. By default, the SDK would let it.

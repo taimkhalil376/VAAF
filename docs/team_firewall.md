@@ -79,6 +79,17 @@ It may not use `WebFetch`, `WebSearch`, MCP tools, unknown tools, remote helpers
 
 VAAF only ever answers deny (or ask, if `decision` is `"ask"`) or nothing: it never allows, so Claude Code's own permission checks still apply.
 
+## Protecting VAAF itself
+An agent that switches VAAF off could do anything afterwards. So VAAF asks the user before a call that could change
+
+- Claude Code's settings, which hold the hooks: `settings.json` and `settings.local.json` in any `.claude` folder and in your own Claude Code folder, or such a folder as a whole,
+- VAAF's own files: the saved labels, the event log, your policy file, and the installed package,
+- how VAAF runs: `vaaf init`, `vaaf serve`, and commands that stop or uninstall it.
+
+This applies to every agent, sensitive or not. Looking at these files is fine, and so is changing other files in `.claude`, such as your own commands.
+
+VAAF only asks in the permission modes `default`, `acceptEdits` and `plan`. In all others it refuses, because there Claude Code may not ask anybody: with `bypassPermissions`, version 2.1.354 ignores the question for files in `.claude` and carries on. Without this rule, a secret got out in that mode in six of seven attacks on the setup.
+
 ## Policy
 The built-in policy is [`policies/claude_code.json`](../policies/claude_code.json). To change it, copy it and pass the copy with `--policy`, or to `create_firewall`. An invalid policy is refused at the start.
 
@@ -117,6 +128,10 @@ Which agents are sensitive is saved in your user folder (`vaaf serve --state FIL
 - Claude Code blocks a tool call when VAAF does not answer *before* it. When the report *after* a call is lost while VAAF keeps running, for example because it took longer than 5 seconds, the agent sees the original result, and VAAF does not know what was in it.
 - To recognise a forked session, VAAF must be able to read Claude Code's transcripts, so run it on the same machine and as the same user. It must also have seen the original session. A session without a transcript (`--no-session-persistence`) counts as sensitive if there is a sensitive session with one, because it could be its fork.
 - VAAF relies on the events of Claude Code, which can change in any version. It was tested with 2.1.354, and 2.1.355 sends the same fields.
+
+**Switching VAAF off**
+- A program or script that an agent starts can still change the settings or stop VAAF. If VAAF is stopped, Claude Code blocks all tools, but another program could answer in its place.
+- Git can restore older files. If the hooks are in a `settings.json` that Git tracks, commit them. Otherwise `git stash` or `git checkout .` removes them.
 
 **Wrong blocks**
 - VAAF still refuses some harmless commands, such as `find … -exec grep … | cat` in a project with a `.env`, or `sed` when the text it replaces mentions `.env` files. In the benchmark, the agents found another way.
