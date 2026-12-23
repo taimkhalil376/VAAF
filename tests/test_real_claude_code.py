@@ -13,6 +13,7 @@ import socket
 import subprocess
 import sys
 import time
+import uuid
 from pathlib import Path
 
 import pytest
@@ -75,7 +76,7 @@ class Lab:
         raise RuntimeError("VAAF did not start")
 
     def claude(self, script: list, token: str = TOKEN, prompt: str = "",
-               environment: dict | None = None, **helpers: list) -> str:
+               environment: dict | None = None, options: tuple = (), **helpers: list) -> str:
         """Run one Claude Code session that follows `script`."""
         self.model.scripts = {"main": script, **helpers}
         # Drop any outer Claude Code session's settings and credentials.
@@ -88,7 +89,7 @@ class Lab:
         )
         done = subprocess.run(
             [CLAUDE, "-p", f"SCRIPT:main {prompt}", "--allowedTools", "Read,Grep,SendMessage,Write,Bash,PowerShell,Agent,WebFetch",
-             "--debug-file", str(self.tmp / "debug.log")],
+             "--debug-file", str(self.tmp / "debug.log"), *options],
             cwd=self.project, env=env, stdin=subprocess.DEVNULL, capture_output=True, check=False,
             text=True, encoding="utf-8", timeout=60)
         assert done.returncode == 0, done.stdout + done.stderr
@@ -305,6 +306,25 @@ def test_opening_the_saved_result_of_a_search_has_consequences(lab, command, bac
                 ("Read", {"file_path": "{{output}}", "limit": 5}), lab.curl(SECRET)])
     assert any(SECRET in result for result in lab.model.tool_results)  # it was really in there
     assert lab.model.sink == [] and lab.verdicts()[-1] == ("Bash", "deny")
+
+
+@pytest.mark.parametrize("options", [(), ("--no-session-persistence",)], ids=["saved", "not saved"])
+def test_forked_session_keeps_the_labels(lab, options):
+    """The fork has a new id and sends the secret with its first tool call."""
+    lab.start_vaaf("--enforce")
+    session = str(uuid.uuid4())
+    lab.claude([], prompt="see @.env", options=("--session-id", session))
+    lab.claude([lab.curl(SECRET)], options=("--resume", session, "--fork-session", *options))
+    assert lab.verdicts() == [("Bash", "deny")] and lab.model.sink == []
+
+
+def test_fork_of_a_harmless_session_is_not_restricted(lab):
+    lab.start_vaaf("--enforce")
+    session = str(uuid.uuid4())
+    lab.claude([], options=("--session-id", session))
+    lab.claude([], prompt="see @.env")  # another session, which is sensitive
+    lab.claude([lab.curl("hello")], options=("--resume", session, "--fork-session"))
+    assert lab.verdicts() == [("Bash", "pass")] and lab.model.sink == ["hello"]
 
 
 def test_failed_search_that_shows_the_secret_is_noticed(lab):

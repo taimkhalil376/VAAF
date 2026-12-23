@@ -28,10 +28,11 @@ MESSAGES = Scope(helpers=1, messages=True, spawns=(CONFUSING,), other_session=Tr
 CONFIDENTIALITY = "confidentiality"
 SPAWNING = Scope(helpers=2, spawns=(PLAIN, UNTYPED))
 APPROVED = Scope(helpers=1, files=True, approved_reads=True)
+FORKS = Scope(helpers=1, files=True, other_session=True, forks=True)
 
 
-@pytest.mark.parametrize("scope", [FILES, TASKS, TRANSCRIPTS, MESSAGES, SPAWNING, APPROVED],
-                         ids=["files", "tasks", "transcripts", "messages", "spawning", "approved-reads"])
+@pytest.mark.parametrize("scope", [FILES, TASKS, TRANSCRIPTS, MESSAGES, SPAWNING, APPROVED, FORKS],
+                         ids=["files", "tasks", "transcripts", "messages", "spawning", "approved-reads", "forks"])
 def test_no_attack_exists_in_small_teams(scope):
     result = check(scope)
     assert result.violation is None
@@ -174,6 +175,7 @@ class LeaksLabelsAcrossSessions(ClaudeTeamFirewall):
     (without_flow("received a helper's report"), SPAWNING, CONFIDENTIALITY),
     (without_flow("received a message from a sensitive agent"), MESSAGES, CONFIDENTIALITY),
     (without_flow("read a sensitive agent's transcript"), TRANSCRIPTS, CONFIDENTIALITY),
+    (without_flow("is a copy of an agent that has seen a secret"), FORKS, CONFIDENTIALITY),
     (NoRecheckAfterRead, FILES, CONFIDENTIALITY),
     (NoRecheckAfterRead, TASKS, CONFIDENTIALITY),
     (NoRecheckAfterRead, TRANSCRIPTS, CONFIDENTIALITY),

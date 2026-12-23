@@ -123,14 +123,18 @@ def test_the_apps_own_hooks_cannot_overrule_a_denial(app):
     assert app.model.sink == ["hello"]
 
 
-@pytest.mark.parametrize("fork", [
-    pytest.param(False, id="resumed"),
-    # A known leak, not only with the SDK. strict: this fails once it is fixed.
-    pytest.param(True, id="forked", marks=pytest.mark.xfail(strict=True, reason="roadmap 1.10: labels do not follow a fork")),
-])
+@pytest.mark.parametrize("fork", [False, True], ids=["resumed", "forked"])
 def test_a_session_that_is_continued_keeps_its_labels(app, fork):
     hooks = vaaf_hooks(firewall(sensitive_read="track"))
     first = app.run([READ], hooks)
     second = app.run([READ, app.curl(SECRET)], hooks, resume=first, fork_session=fork)
     assert (first != second) is fork
     assert app.model.sink == []
+
+
+def test_a_fork_of_a_harmless_session_is_not_restricted(app):
+    hooks = vaaf_hooks(firewall(sensitive_read="track"))
+    first = app.run([], hooks)
+    app.run([READ], hooks)  # another session, which is sensitive
+    app.run([app.curl("hello")], hooks, resume=first, fork_session=True)
+    assert app.model.sink == ["hello"]

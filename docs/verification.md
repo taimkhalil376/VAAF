@@ -55,6 +55,8 @@ Each scope is a complete search over one set of channels between agents.
 | `messages` | main + 2 | Message each other, including waking finished helpers |
 | `names` | main + 1 + another session | Message by name, message another session, share a file |
 | `other-session` | main + 1 + another session | Messages, files and transcripts combined |
+| `forks` | main + 1 + a fork | The main session is copied at any moment; messages, files and transcripts |
+| `forks-restarts` | main + 1 + a fork | The same with approved reads and a shared file, while VAAF restarts at any moment |
 | `messages-all` (slow) | main + 2 | Messages by id or name, where one helper's name is another's type |
 | `restarts-all` (slow) | main + 2 | As `restarts`, with nested helpers |
 | `spawning-all` (slow) | main + 3 | Every kind of start |
@@ -117,6 +119,8 @@ Blocking an agent that does not know the secret is a cost, not a failure, so the
 | `other-session` | 22.8% |
 | `restarts` | 45.8% |
 | `restarts-messages` | 69.0% |
+| `forks` | 34.8% |
+| `forks-restarts` | 83.5% |
 
 **This is not a false-alarm rate.** Every reachable state counts once, however unlikely it is, and in most of them somebody has already read the secret. Use it to compare two versions of the rules on the same scope. How often normal work is blocked has to be measured on real tasks (roadmap 2.5).
 
@@ -137,7 +141,7 @@ All are fixed.
 
 ## How the checker itself is tested
 
-`tests/test_verification.py` breaks the firewall in 15 ways, one rule at a time, and requires the checker to report the expected violation in all 19 mutant and scope combinations. Without this, "no attack found" could just mean that the checker is blind.
+`tests/test_verification.py` breaks the firewall in 16 ways, one rule at a time, and requires the checker to report the expected violation in all 20 mutant and scope combinations. Without this, "no attack found" could just mean that the checker is blind.
 
 ## What it does not show
 
@@ -147,6 +151,7 @@ These are exhaustive checks within bounds, not a proof for every team. They rely
 - **Combined channels are only checked for short sequences.** An attack that needs a combination of channels which no scope has, and more events than the second checker plays, would be missed.
 - **Recognising secrets.** The checker assumes that the firewall recognises a secret file and a shared path when it sees one. Path matching and shell parsing are covered by ordinary tests and have known gaps (see the README).
 - **Wildcards.** Which files a wildcard or folder means is looked up on disk before the decision. The checker does not cover that step; tests do.
+- **Forked sessions.** Which session a fork came from is also looked up on disk. The checker assumes that the answer is right; tests with real Claude Code check that it is.
 - **Cleaned results.** With the shipped policy, VAAF takes secret lines out of search results and trusts Claude Code to show the agent the cleaned version. That is checked by tests against the real program, not by the model checker.
 - **What counts as egress.** Sending is represented by `WebFetch`. Whether everything on the policy's allowed lists is really harmless is a separate question. For example, `git status` can run a program named in `.git/config`.
 - **Hook delivery.** Except for the restart scopes, every event arrives, and Claude Code waits for `PostToolUse` and `SubagentStop` before the result reaches an agent. Only `PreToolUse` and `UserPromptSubmit` are configured to block when VAAF fails.

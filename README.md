@@ -138,6 +138,7 @@ Secrets can still get in, through a search result that could not be cleaned, a f
 | Sender | Recipient | `SendMessage` to an agent in the same session. A finished helper's answer goes back to the sender |
 | Agent | File or task list | A sensitive agent writes it. Readers become sensitive too |
 | Agent | Reader of its transcript | Another agent reads its output file |
+| Session | Its fork | The session is copied with `--fork-session` (`fork_session` in the SDK). VAAF recognises the copy by the message ids in its transcript |
 
 A sensitive agent may not use `WebFetch`, `WebSearch`, MCP tools, unknown tools, remote helpers, `SendMessage` to anyone outside its session, or Bash and PowerShell beyond plain allowed commands (`git status`, `ls`, ...). A single shell command that reads a secret is denied too. Test runners such as `pytest` are not allowed by default, because a sensitive agent could write a test that sends data out and then run it; add them to `bash_allowed_when_sensitive` only if you accept that. VAAF only ever answers deny (or ask, if `decision` is `"ask"`) or nothing: it never auto-allows, so Claude Code's own permission checks still apply.
 
@@ -176,7 +177,7 @@ python -m tests.record_hook_events --check
 
 ### Limits
 - What VAAF remembers is saved in your user folder (`vaaf serve --state FILE` to change it) and survives a restart. If that file cannot be read, everything that can send data out is denied. If it is deleted, VAAF starts from nothing, so close all Claude Code sessions first.
-- A forked session (`--fork-session`, or `fork_session` in the SDK) starts without labels, although its agent remembers everything from the original session. If that agent was sensitive, the fork can send the secret out. Do not fork such sessions.
+- To recognise a forked session, VAAF must be able to read Claude Code's transcripts, so run it on the same machine and as the same user. It must also have seen the original session. A session without a transcript (`--no-session-persistence`) counts as sensitive if there is a sensitive session with one, because it could be its fork.
 - After a restart, VAAF assumes the worst about work that was in progress: an agent whose folder search or approved read of a secret had not returned yet counts as sensitive.
 - Sensitivity comes from file paths, not content. Commands that find their files themselves (`find -exec cat`, scripts), names put together in the command (`cat .e""nv`, `{a,b}`), renamed files, and secrets from other sources are not detected.
 - Secrets written directly into source code or docs are not detected, whatever the file is called.

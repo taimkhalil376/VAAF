@@ -5,6 +5,7 @@ from time import perf_counter
 
 from .claude_files import with_expanded_files
 from .claude_firewall import ClaudeTeamFirewall, HookVerdict
+from .claude_forks import with_original_session
 from .claude_hooks import HookLog
 
 
@@ -15,7 +16,7 @@ def handle_event(payload: dict, firewall: ClaudeTeamFirewall | None, log: HookLo
     verdict = handling_ms = None
     if firewall is not None:
         began = perf_counter()
-        verdict = firewall.handle(with_expanded_files(payload, firewall))
+        verdict = firewall.handle(with_original_session(with_expanded_files(payload, firewall), firewall))
         handling_ms = (perf_counter() - began) * 1000
     if log is not None:
         try:

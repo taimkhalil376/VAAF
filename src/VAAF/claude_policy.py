@@ -58,6 +58,8 @@ UNCHECKED_FOLDERS = "vaaf_unchecked_folders"
 # Words that look like secret files by their name, but there is no such file: "credentials"
 # in a sentence, or client_credentials in `python -c "import client_credentials"`.
 NOT_FILES = "vaaf_not_files"
+# Added to the hook event itself by claude_forks.py
+COPIED_FROM = "vaaf_copied_from"
 
 # A command containing any of these could chain, redirect or substitute,
 # so it is never treated as one of the allowed commands.
