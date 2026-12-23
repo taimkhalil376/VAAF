@@ -115,6 +115,8 @@ Which agents are sensitive is saved in your user folder (`vaaf serve --state FIL
 - **After a restart,** VAAF assumes the worst about work that was in progress: an agent whose folder search or approved read of a secret had not returned yet counts as sensitive.
 
 ## Limits
+These are the known gaps of version 2. Working on them is the plan for version 3, see [the roadmap](../ROADMAP.md).
+
 **Secrets that VAAF does not recognise**
 - Sensitivity comes from file paths, not content. Commands that find their files themselves (`find -exec cat`, `ls -a | xargs cat`, scripts), names put together in the command (`cat .{env,x}`, `cat ${x}v`), renamed files, and secrets from other sources are not detected.
 - Secrets written directly into source code or docs are not detected, whatever the file is called.
