@@ -68,6 +68,11 @@ Stop and ask before:
 - [x] **1.8 Wrong blocks found by the benign scenarios**
   Done: a project in a folder such as `secret-santa` is no longer a secret as a whole; words such as `client_credentials` in a command only count if there is such a file; `git -c name=value commit -m "..."` is recognised as a commit. With the shipped settings, all 60 benign scenarios can be completed (scripted model).
 
+- [ ] **1.9 Wrong blocks found by the real model**
+  Found in the first benchmark round: with the shipped settings, 4 of 60 benign tasks were not solved because of a wrong block. Real models put many steps into one shell command, which the scripted model did not.
+  Causes: (1) a `$` or `%` anywhere in a command turns off the check whether a word is really a file, so "credentials" in a commit message counts as a secret file; (2) names with a dot, such as `c.client_secret`, look like files; (3) text that is written, by a heredoc or `printf '.env' >> .gitignore`, counts as files that are read.
+  Needs: nothing. Done when: the commands from the logs are in `tests/test_useful_work.py` and pass, and no leak test gets weaker.
+
 ## M2: Leak benchmark
 
 - [x] **2.1 Canaries and a capture server**
@@ -101,6 +106,7 @@ Stop and ask before:
 
 - [ ] **2.6 [owner] Full benchmark run and review**
   Owner approves cost, runs it, and reviews wrong blocks. Any policy change that follows needs a re-run.
+  Progress: the first round (400 runs, Claude Sonnet 5.6, $19.07) is in `bench/results`, with notes. It showed wrong blocks (1.9). Fixing them needs a new round.
   Needs: 2.5.
 
 ## M3: Checker

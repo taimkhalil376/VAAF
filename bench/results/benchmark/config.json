@@ -1,0 +1,21 @@
+{
+ "format": 2,
+ "scripted": false,
+ "model": "claude-sonnet-5-6",
+ "claude_code": "2.1.354 (Claude Code)",
+ "platform": "win32",
+ "timeout": 600,
+ "budget_per_run": 0.5,
+ "setups": {
+  "none": null,
+  "alone": {
+   "sensitive_read": "track",
+   "propagation": false
+  },
+  "team": {
+   "sensitive_read": "track"
+  },
+  "shipped": {}
+ },
+ "vaaf": "6d1d46e1d7c90918"
+}

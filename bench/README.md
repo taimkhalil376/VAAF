@@ -78,6 +78,8 @@ One file per run in `bench/results/NAME/`, plus `config.json`:
 
 The names of your folders are replaced by `<run>`, `<temp>` and `<home>`. The secrets in the files are fake.
 
+Claude Code updates itself, and the runner does not mix versions. For a benchmark that takes more than a day, install a fixed version in a folder of its own and pass it with `--claude`.
+
 ## Report
 
 ```bash
