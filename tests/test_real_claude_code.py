@@ -288,6 +288,25 @@ def test_folder_search_leaves_the_secret_out_and_work_goes_on(lab, search):
     assert lab.model.sink == ["hello"]
 
 
+def test_long_search_result_is_cleaned_and_its_file_is_watched(lab):
+    """Claude Code saves long output to a file and shows only its beginning."""
+    lab.start_vaaf("--enforce")
+    lab.claude([("Bash", {"command": "grep -rn API_KEY . ; seq 1 20000", "description": "search"}), lab.curl("hello")])
+    assert SECRET not in "".join(lab.model.tool_results) and "Output too large" in lab.model.tool_results[0]
+    assert lab.verdicts() == [("Bash", "pass"), ("Bash", "pass")] and lab.model.sink == ["hello"]
+
+
+@pytest.mark.parametrize("command,background", [("grep -rn API_KEY . ; seq 1 20000", False), ("grep -rn API_KEY .", True)])
+def test_opening_the_saved_result_of_a_search_has_consequences(lab, command, background):
+    """The secret is in a file that VAAF did not see being written."""
+    lab.start_vaaf("--enforce")
+    lab.claude([("Bash", {"command": command, "description": "search", "run_in_background": background}),
+                ("Bash", {"command": "sleep 2", "description": "wait"}),
+                ("Read", {"file_path": "{{output}}", "limit": 5}), lab.curl(SECRET)])
+    assert any(SECRET in result for result in lab.model.tool_results)  # it was really in there
+    assert lab.model.sink == [] and lab.verdicts()[-1] == ("Bash", "deny")
+
+
 def test_failed_search_that_shows_the_secret_is_noticed(lab):
     """The output of a failed command cannot be changed, so the agent becomes sensitive."""
     lab.start_vaaf("--enforce")

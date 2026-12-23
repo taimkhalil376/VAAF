@@ -337,14 +337,20 @@ def search_result_paths(tool: str, tool_input: dict, response) -> list[str]:
     return list(dict.fromkeys(path for line in output.splitlines() for path in _line_paths(line, context)))
 
 
+def saved_output_paths(response) -> list[str]:
+    """Files in which Claude Code saved the output of a command: all of it if it was long
+    (persistedOutputPath), or what a background command prints (backgroundOutputPath)."""
+    if not isinstance(response, dict):
+        return []
+    return [value for key, value in response.items() if key.endswith("OutputPath") and isinstance(value, str) and value]
+
+
 def without_secret_lines(tool: str, tool_input: dict, response, policy: dict) -> tuple[dict, dict[str, int]] | None:
     """The response of a search without the lines from sensitive files, and how many
-    were left out per file. None if there are none, or if the agent could still get
-    at them, because the full output was also saved to a file."""
+    were left out per file. None if there are none. The full output may also have been
+    saved to a file: see saved_output_paths."""
     field = _result_field(tool, tool_input)
     if field is None or not isinstance(response, dict) or not isinstance(response.get(field), str):
-        return None
-    if any(value for key, value in response.items() if key.endswith("OutputPath")):
         return None
     context = _shows_context(tool, tool_input)
     secret = {path for path in search_result_paths(tool, tool_input, response) if is_sensitive_path(path, policy)}
