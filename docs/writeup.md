@@ -2,7 +2,7 @@
 
 *Draft. Places marked `TODO(owner)` need a decision or a check by the project's owner. Every number comes from a script in this repository; the files are named next to them.*
 
-`TODO(owner)`: author, affiliation, contact, and date.
+Taim Khalil, <taimkhalil376@gmail.com>. Draft of 23 December 2026.
 
 ## Summary
 
