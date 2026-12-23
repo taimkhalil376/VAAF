@@ -117,8 +117,9 @@ def test_the_saved_labels(fw, tmp_path, command):
     assert fw.handle(bash(f"ls -l {folder}")).decision == "pass"
 
 
-def test_an_installed_package_is_protected_but_not_a_checkout(monkeypatch, tmp_path):
-    package = tmp_path / "site-packages" / "VAAF"
+@pytest.mark.parametrize("folder", ["site-packages", "dist-packages"])  # the second one on Debian
+def test_an_installed_package_is_protected_but_not_a_checkout(monkeypatch, tmp_path, folder):
+    package = tmp_path / folder / "VAAF"
     call = event("Write", {"file_path": str(package / "claude_firewall.py"), "content": ""})
     assert ClaudeTeamFirewall(shipped_policy()).handle(call).decision == "pass"
     checkout = event("Write", {"file_path": str(Path(claude_firewall.__file__).resolve()), "content": ""})

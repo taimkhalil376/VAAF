@@ -154,7 +154,7 @@ class ClaudeTeamFirewall:
             self.protect(state_path, Path(f"{state_path}-journal"))
             self._load(state_path)
         package = Path(__file__).resolve().parent
-        if "site-packages" in package.parts:  # not when someone works on VAAF itself
+        if {"site-packages", "dist-packages"} & set(package.parts):  # not when someone works on VAAF itself
             self.protect(package)
 
     def protect(self, *paths: Path) -> None:
