@@ -9,7 +9,7 @@ import argparse
 import json
 import os
 import sys
-from importlib import resources
+from importlib import metadata, resources
 from pathlib import Path
 
 from .agent_tree import render
@@ -132,6 +132,13 @@ def tree(args) -> None:
         print(f"vaaf: skipped {unreadable} unreadable line(s)", file=sys.stderr)
 
 
+def installed_version() -> str:
+    try:
+        return metadata.version("vaaf")
+    except metadata.PackageNotFoundError:
+        return "(not installed, running from a checkout)"
+
+
 def port_number(text: str) -> int:
     port = int(text)
     if not 1 <= port <= 65535:
@@ -141,6 +148,7 @@ def port_number(text: str) -> int:
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="vaaf", description="A firewall for teams of AI agents in Claude Code.")
+    parser.add_argument("--version", action="version", version=f"vaaf {installed_version()}")
     commands = parser.add_subparsers(dest="command", required=True)
 
     command = commands.add_parser("init", help="connect a Claude Code project to VAAF")

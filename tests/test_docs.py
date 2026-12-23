@@ -3,6 +3,7 @@
 import ast
 import json
 import re
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -12,8 +13,9 @@ from src.VAAF import agent_sdk, cli
 from src.VAAF.claude_policy import OPTIONAL_LIST_KEYS, POLICY_LIST_KEYS
 
 ROOT = Path(__file__).resolve().parents[1]
-DOCS = [ROOT / "README.md", ROOT / "bench/README.md", ROOT / "bench/results/README.md", ROOT / "examples/team_leak/README.md", *sorted((ROOT / "docs").glob("*.md"))]
+DOCS = [ROOT / "README.md", ROOT / "bench/README.md", ROOT / "bench/results/README.md", ROOT / "examples/team_leak/README.md", ROOT / "CHANGELOG.md", *sorted((ROOT / "docs").glob("*.md"))]
 README, GUIDE, WRITEUP = ROOT / "README.md", ROOT / "docs/team_firewall.md", ROOT / "docs/writeup.md"
+PYPI = ROOT / "docs/pypi.md"
 SETUPS = ("none", "alone", "team", "shipped")
 
 
@@ -54,7 +56,7 @@ def counts(row: str) -> list[tuple[int, int]]:
     return [(int(a), int(b)) for a, b in re.findall(r"(\d+) of (\d+)", row)]
 
 
-@pytest.mark.parametrize("path,title", [(README, "## Results"), (WRITEUP, "### 5.2 Results")], ids=["readme", "write-up"])
+@pytest.mark.parametrize("path,title", [(README, "## Results"), (PYPI, "## Results"), (WRITEUP, "### 5.2 Results")], ids=["readme", "pypi", "write-up"])
 def test_results_are_the_measured_ones(path, title):
     _, results = read(ROOT / "bench/results/benchmark")
     for setup, row in zip(SETUPS, rows_after(path, title), strict=True):
@@ -109,12 +111,24 @@ def test_every_policy_key_is_explained():
     assert set(json.loads(text_of(ROOT / "policies/claude_code.json"))) <= explained
 
 
-@pytest.mark.parametrize("path", [README, GUIDE], ids=["readme", "guide"])
+@pytest.mark.parametrize("path", [README, GUIDE, PYPI], ids=["readme", "guide", "pypi"])
 def test_the_sdk_example_uses_what_there_is(path):
     [code] = re.findall(r"```python\n(.*?)```", text_of(path), re.DOTALL)
     imports = {a.name for node in ast.walk(ast.parse(code)) if isinstance(node, ast.ImportFrom) and node.module == "VAAF.agent_sdk" for a in node.names}
     assert imports and all(hasattr(agent_sdk, name) for name in imports)
-    assert agent_sdk.MINIMUM_SDK in text_of(path)
+    assert agent_sdk.MINIMUM_SDK in text_of(path) or path == PYPI
+
+
+def test_the_page_on_pypi_only_links_to_what_exists():
+    """Relative links do not work there."""
+    links = re.findall(r"\]\(([^)\s]+)\)", without_code(text_of(PYPI)))
+    prefix = "https://github.com/taimkhalil376/VAAF/blob/main/"
+    assert links and all(link.startswith(prefix) and (ROOT / link.removeprefix(prefix)).is_file() for link in links)
+
+
+def test_the_version_has_an_entry_in_the_changelog():
+    version = tomllib.loads(text_of(ROOT / "pyproject.toml"))["project"]["version"]
+    assert re.search(r"^## (\S+)", text_of(ROOT / "CHANGELOG.md"), re.MULTILINE).group(1) == version
 
 
 def test_components_in_the_architecture_exist():
