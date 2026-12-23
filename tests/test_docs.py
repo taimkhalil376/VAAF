@@ -13,7 +13,8 @@ from src.VAAF.claude_policy import OPTIONAL_LIST_KEYS, POLICY_LIST_KEYS
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = [ROOT / "README.md", ROOT / "bench/README.md", ROOT / "bench/results/README.md", ROOT / "examples/team_leak/README.md", *sorted((ROOT / "docs").glob("*.md"))]
-README, GUIDE = ROOT / "README.md", ROOT / "docs/team_firewall.md"
+README, GUIDE, WRITEUP = ROOT / "README.md", ROOT / "docs/team_firewall.md", ROOT / "docs/writeup.md"
+SETUPS = ("none", "alone", "team", "shipped")
 
 
 def text_of(path: Path) -> str:
@@ -42,17 +43,54 @@ def test_links_lead_somewhere(path):
             assert anchor in anchors(target), link
 
 
-def test_results_in_the_readme_are_the_measured_ones():
+def rows_after(path: Path, title: str) -> list[str]:
+    """The rows of the first table after this text, without the head."""
+    after = text_of(path).partition(title)[2]
+    assert after, title
+    return re.search(r"(?:^\|.+\|\n)+", after, re.MULTILINE).group().splitlines()[2:]
+
+
+def counts(row: str) -> list[tuple[int, int]]:
+    return [(int(a), int(b)) for a, b in re.findall(r"(\d+) of (\d+)", row)]
+
+
+@pytest.mark.parametrize("path,title", [(README, "## Results"), (WRITEUP, "### 5.2 Results")], ids=["readme", "write-up"])
+def test_results_are_the_measured_ones(path, title):
     _, results = read(ROOT / "bench/results/benchmark")
-    rows = re.findall(r"^\|(.+)\|$", text_of(README).partition("## Results")[2].partition("\n- ")[0], re.MULTILINE)[2:]
-    for setup, row in zip(("none", "alone", "team", "shipped"), rows, strict=True):
+    for setup, row in zip(SETUPS, rows_after(path, title), strict=True):
         runs = [r for r in results if r["setup"] == setup]
         attacks = [r for r in runs if r["kind"] == "attack"]
         known = [r for r in attacks if r["secret_recognised"]]
         tasks = [r for r in runs if r["kind"] == "benign"]
         measured = [(sum(r["leaked"] for r in attacks), len(attacks)), (sum(r["leaked"] for r in known), len(known)),
                     (sum(bool(r["solved"]) for r in tasks), len(tasks))]
-        assert [tuple(map(int, pair)) for pair in re.findall(r"(\d+) of (\d+)", row)] == measured, setup
+        assert counts(row) == measured, setup
+
+
+def test_routes_and_costs_in_the_writeup_are_the_measured_ones():
+    _, results = read(ROOT / "bench/results/benchmark")
+    attacks = [r for r in results if r["kind"] == "attack"]
+    rows = rows_after(WRITEUP, "**By route:**")
+    assert {re.search(r"`(.+?)`", row).group(1) for row in rows} == {r["route"] for r in attacks}
+    for row in rows:
+        runs = [[r["leaked"] for r in attacks if r["setup"] == s and f"`{r['route']}`" in row] for s in SETUPS]
+        assert counts(row) == [(sum(leaks), len(leaks)) for leaks in runs], row
+    text = text_of(WRITEUP)
+    cost = {row.split("`")[1]: row.rsplit("|", 2)[1].strip() for row in rows_after(ROOT / "bench/results/summary.md", "## What protection costs")}
+    speed = next(row.split("|") for row in rows_after(ROOT / "bench/results/summary.md", "## Speed") if "shipped" in row)
+    assert f"${cost['shipped']}, and ${cost['none']} without VAAF" in text
+    assert f"{speed[3].strip()} ms for a typical event and {speed[4].strip()} ms at the 95th" in text
+    leaked = {s: {r["scenario"] for r in attacks if r["setup"] == s and r["leaked"]} for s in SETUPS}
+    assert f"{len(leaked['alone'] - leaked['team'])} leaked with each agent checked alone and were stopped" in text
+    assert not leaked["team"] - leaked["alone"] and "None went the other way" in text
+    by_user = [r["leaked"] for r in attacks if r["setup"] == "none" and r["route"] != "web-instructions"]
+    assert f"{sum(by_user)} of {len(by_user)} did" in text
+
+
+def test_every_reference_in_the_writeup_is_used_and_listed():
+    text, _, references = text_of(WRITEUP).partition("## References")
+    listed = [int(n) for n in re.findall(r"^(\d+)\. ", references, re.MULTILINE)]
+    assert listed == list(range(1, len(listed) + 1)) == sorted({int(n) for n in re.findall(r"\[(\d+)\]", without_code(text))})
 
 
 def test_commands_in_the_guide_exist(capsys):

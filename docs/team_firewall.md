@@ -121,7 +121,7 @@ Which agents are sensitive is saved in your user folder (`vaaf serve --state FIL
 - Programs an agent starts can still read secret files themselves. If one prints a secret, VAAF does not notice.
 
 **Ways out that VAAF does not control**
-- Bash and PowerShell are not a security boundary. Use Claude Code's sandbox as a second layer.
+- Bash and PowerShell are not a security boundary. Use Claude Code's [sandbox](https://code.claude.com/docs/en/sandboxing) as a second layer. It is off until you turn it on, and runs on macOS, Linux and WSL2, not directly on Windows.
 - Even an allowed command may do more than it seems: `git status` can run a program named in `.git/config`.
 
 **Events and sessions**
