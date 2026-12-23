@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from src.VAAF import claude_settings
+from src.VAAF import claude_settings, cli
 from src.VAAF.claude_firewall import ClaudeTeamFirewall
 from src.VAAF.claude_settings import SettingsError, install, merge_settings, vaaf_hooks
 from src.VAAF.cli import DENY_EVERYTHING, default_state_path, main, shipped_policy
@@ -128,6 +128,18 @@ def test_init_reads_files_with_a_byte_order_mark(tmp_path):
     write_settings(tmp_path, '\ufeff{"model": "opus"}')
     main(["init", "--project", str(tmp_path)])
     assert settings_of(tmp_path)["model"] == "opus"
+
+
+def test_version(capsys, monkeypatch):
+    monkeypatch.setattr(cli.metadata, "version", lambda name: {"vaaf": "9.9"}[name])
+    with pytest.raises(SystemExit) as done:
+        cli.main(["--version"])
+    assert done.value.code == 0 and capsys.readouterr().out == "vaaf 9.9\n"
+
+    def missing(name):
+        raise cli.metadata.PackageNotFoundError(name)
+    monkeypatch.setattr(cli.metadata, "version", missing)
+    assert "checkout" in cli.installed_version()
 
 
 def test_a_failed_write_leaves_the_old_settings(tmp_path, monkeypatch):

@@ -1,0 +1,3 @@
+# The package holds only VAAF itself. Tests, benchmark and checkers are in the repository.
+prune tests
+include CHANGELOG.md LICENSE docs/pypi.md

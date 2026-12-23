@@ -158,4 +158,5 @@ Stop and ask before:
 
 - [ ] **4.4 [owner] Release**
   Owner reviews, merges, tags v2.0 and publishes.
+  Prepared: version 2.0.0, `CHANGELOG.md`, the page for PyPI (`docs/pypi.md`) and the package's details. The steps for the owner are in `docs/release.md`. The name `vaaf` was free on PyPI on 23 December 2026.
   Needs: everything above.
