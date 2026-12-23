@@ -105,16 +105,19 @@ Stop and ask before:
 
 ## M3: Checker
 
-- [ ] **3.1 Reference model**
+- [x] **3.1 Reference model**
   An independent, simple definition of who should be sensitive: build the data-flow graph from an event history (reads, spawns, reports, messages, file writes and reads) and mark every agent reachable from a sensitive read. Keep it separate from the firewall code.
   Needs: nothing. Done when: hand-written histories give the expected answers, with tests.
+  Done: `verification/reference.py`, a graph over holders and moments that imports nothing from VAAF. Tested on 16 written histories and against a simple simulation on random ones.
 
-- [ ] **3.2 Exhaustive checker**
+- [x] **3.2 Exhaustive checker**
   Enumerate every abstract event sequence up to configurable bounds (default 3 agents, 6 events), run each through `ClaudeTeamFirewall`, and check: no agent the reference model marks sensitive is ever allowed an egress call. Print the shortest counterexample on failure. Also report over-blocking (blocked but not sensitive per the model) as a count, not a failure.
   Needs: 3.1. Done when: it passes on current code, and fails with a counterexample when a propagation rule is deliberately removed (as a test).
+  Done twice: `verification/sequences.py` does what this task says, with all channels and the reference model, and `verification/model_check.py` covers sequences of any length in separate scopes. A test shows that both agree on who knows the secret. Removing any of ten rules gives a shortest attack. Limits: see `docs/verification.md`.
 
-- [ ] **3.3 Checker in CI**
+- [x] **3.3 Checker in CI**
   Run with small bounds in CI; document how to run larger bounds and how long they take.
+  Done: CI runs both checkers with their default bounds; `docs/verification.md` has the commands and times.
   Needs: 3.2.
 
 ## M4: Release

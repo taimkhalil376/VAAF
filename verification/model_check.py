@@ -384,7 +384,8 @@ class Checker:
 
     # -------------------------------------------------- search
 
-    def run(self, max_states: int | None = None) -> Result:
+    def run(self, max_states: int | None = None, inspect: Callable[[list, World], None] | None = None) -> Result:
+        """`inspect` is called for every new state, with the steps that led there."""
         world = World((Helper(),) * self.scope.helpers, (False,) * self.agents, frozenset(),
                       (None,) * self.agents)
         fw = self.firewall(self.policy)
@@ -424,6 +425,8 @@ class Checker:
                                   innocent, overblocked, example)
                 origin[new] = (state, step)
                 answers[new] = denied
+                if inspect:
+                    inspect(self.trace(origin, new), after)
                 free, blocked = self.innocent(after, denied)
                 innocent += free
                 overblocked += blocked

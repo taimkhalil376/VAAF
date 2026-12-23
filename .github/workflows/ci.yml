@@ -29,6 +29,9 @@ jobs:
       - name: Check the team firewall against every order of events
         run: python -m verification.model_check --jobs 4
 
+      - name: Compare the team firewall with the reference model
+        run: python -m verification.sequences
+
   tests:
     runs-on: ubuntu-latest
 

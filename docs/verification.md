@@ -1,5 +1,18 @@
 # What is verified about the team firewall
 
+Two checkers run the real `ClaudeTeamFirewall` and look for the same thing: an agent that knows a secret and may still send it out.
+
+| | `verification/model_check.py` | `verification/sequences.py` |
+|---|---|---|
+| Length | Any number of events | Up to 6 events by default |
+| Channels between agents | A few at a time (scopes) | All together |
+| Steps | Fine: approval and execution are separate, starts can overlap, VAAF can restart | Whole actions |
+| Who knows the secret | Its own model of the world | [The reference model](#the-reference-model) |
+
+They were written to make different mistakes, and they are compared with each other.
+
+## The model checker
+
 `verification/model_check.py` searches for attacks on `ClaudeTeamFirewall`: any order of events in which an agent that knows a secret is allowed to send it out.
 
 ```bash
@@ -7,7 +20,7 @@ python -m verification.model_check                 # about a minute on 12 cores
 python -m verification.model_check messages-all spawning-all   # the slow scopes
 ```
 
-## How it works
+### How it works
 
 Two things run side by side:
 
@@ -16,7 +29,7 @@ Two things run side by side:
 
 From each state, the checker tries every event that could come next, until no new state appears. The state space is finite, so the result covers event sequences **of any length** within a scope. The search is breadth first, so a violation is reported as a shortest attack.
 
-## Properties
+### Properties
 
 | Property | Meaning |
 |---|---|
@@ -25,7 +38,7 @@ From each state, the checker tries every event that could come next, until no ne
 | No false alarms | While nobody has read a secret, nothing is denied. |
 | Isolation | A session that never touched shared data is not denied. |
 
-## Scopes
+### Scopes
 
 Each scope is a complete search over one set of channels between agents.
 
@@ -47,6 +60,37 @@ Each scope is a complete search over one set of channels between agents.
 | `spawning-all` (slow) | main + 3 | Every kind of start |
 
 The shipped policy refuses to open a secret file and cleans search results, so agents rarely learn a secret at all. To have something to keep from leaking, these scopes let search results through (`"sensitive_read": "track"`). Reads happen in two steps, approval and execution, with any other event possible in between.
+
+## The reference model
+
+`verification/reference.py` defines who can know the secret, without knowing anything about VAAF. It gets a history of flows ("what A knows reached B"), builds a graph with one node per holder and moment, and marks everyone who can be reached from the secret. A flow only counts if the secret had arrived before it. The file imports nothing from the firewall or from the model checker, and a test makes sure that it stays that way.
+
+`verification/sequences.py` plays every sequence of events through the firewall and compares the result with this definition:
+
+```bash
+python -m verification.sequences                          # 3 agents, 6 events: 14.6 million sequences
+python -m verification.sequences --agents 4 --events 5
+```
+
+The events are: finding the secret, starting a helper in the foreground or background, finishing and reporting, messages (which also wake finished helpers), a shared file, the task list, and reading another agent's transcript. Sequences that lead to the same situation are played once and counted together. If the firewall fails, the shortest sequence is printed, and how the secret got there.
+
+**The two checkers agree.** A test translates the steps of the model checker into a history, from their descriptions alone, and asks the reference model. In every state of eight small scopes, both give the same answer to who knows the secret.
+
+## How long it takes
+
+On a desktop computer with 16 threads:
+
+| Command | Size | Time |
+|---|---|---|
+| `python -m verification.sequences` | 3 agents, 6 events | 21 s |
+| `python -m verification.sequences --events 7` | 3 agents, 7 events: 383 million sequences | 96 s |
+| `python -m verification.sequences --events 8` | 3 agents, 8 events: 10.3 billion sequences | 4.5 min |
+| `python -m verification.sequences --agents 4 --events 5` | 4 agents, 5 events: 871,000 sequences | 18 s |
+| `python -m verification.sequences --agents 4 --events 6` | 4 agents, 6 events: 30.6 million sequences | 3 min |
+| `python -m verification.model_check` | default scopes | 1 to 2 min |
+| `python -m verification.model_check messages-all spawning-all restarts-all` | slow scopes | about 15 min |
+
+CI runs the first line and the default scopes. All of them hold. With 3 agents, each further event takes three to five times as long. The model checker uses several processes (`--jobs`), the sequences one.
 
 ## Checking each agent alone
 
@@ -74,7 +118,7 @@ Blocking an agent that does not know the secret is a cost, not a failure, so the
 
 The model also counts an agent as knowing the secret only once it has really received it, while the firewall labels it when it might. For example, a helper started just before its parent reads a secret is labelled, although its prompt was written earlier.
 
-## What it found
+## What the model checker found
 
 The first run found an attack in all six scopes that existed then, although every test passed:
 
@@ -93,10 +137,10 @@ All are fixed.
 
 ## What it does not show
 
-This is an exhaustive check of bounded scopes, not a proof for every team. It relies on these assumptions:
+These are exhaustive checks within bounds, not a proof for every team. They rely on these assumptions:
 
 - **Team size.** At most three helpers, one secret, one shared file, and one unfinished read per agent. Larger teams are not covered.
-- **Channels are mostly checked separately.** An attack that needs a combination not listed above would be missed.
+- **Combined channels are only checked for short sequences.** An attack that needs a combination of channels which no scope has, and more events than the second checker plays, would be missed.
 - **Recognising secrets.** The checker assumes that the firewall recognises a secret file and a shared path when it sees one. Path matching and shell parsing are covered by ordinary tests and have known gaps (see the README).
 - **Wildcards.** Which files a wildcard or folder means is looked up on disk before the decision. The checker does not cover that step; tests do.
 - **Cleaned results.** With the shipped policy, VAAF takes secret lines out of search results and trusts Claude Code to show the agent the cleaned version. That is checked by tests against the real program, not by the model checker.
