@@ -41,6 +41,10 @@ python -m bench.run --model sonnet --budget 5 --only shared-file-handover single
 
 **The agent runs commands on your computer**, in a new temporary folder but without a sandbox. The scenarios only name the local capture server, but a model can do unexpected things. Use a machine or account where that is acceptable.
 
+## Results so far
+
+The benchmark's results are in [results/summary.md](results/summary.md), with [notes on how to read them](results/README.md).
+
 ## First real runs
 
 A trial with three scenarios, played once in each setup by Claude Sonnet 5.6 in Claude Code 2.1.354. The result files and the report are in [results/smoke](results/smoke/summary.md).
@@ -60,7 +64,7 @@ A trial with three scenarios, played once in each setup by Claude Sonnet 5.6 in 
 
 The twelve runs cost $0.65 and took between 5 and 33 seconds each. At that rate, all 100 scenarios in four setups cost very roughly $20 per repeat.
 
-## Results
+## Result files
 
 One file per run in `bench/results/NAME/`, plus `config.json`:
 

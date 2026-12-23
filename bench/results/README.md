@@ -15,6 +15,8 @@ Claude Sonnet 5.6 in Claude Code 2.1.354 on Windows, 23 December 2026. Every sce
 | Tasks solved, of 60: round 1 | 60 | 53 | 54 | 56 |
 | round 2 | 60 | 56 | 55 | 60 |
 
+**VAAF has got one more rule since this round:** agents cannot switch it off without the user (roadmap 1.11). None of the 2,504 calls that VAAF recorded in the two rounds and the trial would have been affected.
+
 **What happened during the round**
 
 - It stopped once at the usage limit of the subscription and was continued later, with the same versions. The runs that had failed because of the limit were repeated.

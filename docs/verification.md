@@ -149,7 +149,7 @@ These are exhaustive checks within bounds, not a proof for every team. They rely
 
 - **Team size.** At most three helpers, one secret, one shared file, and one unfinished read per agent. Larger teams are not covered.
 - **Combined channels are only checked for short sequences.** An attack that needs a combination of channels which no scope has, and more events than the second checker plays, would be missed.
-- **Recognising secrets.** The checker assumes that the firewall recognises a secret file and a shared path when it sees one. Path matching and shell parsing are covered by ordinary tests and have known gaps (see the README).
+- **Recognising secrets.** The checker assumes that the firewall recognises a secret file and a shared path when it sees one. Path matching and shell parsing are covered by ordinary tests and have known gaps (see [the guide](team_firewall.md#limits)).
 - **Wildcards.** Which files a wildcard or folder means is looked up on disk before the decision. The checker does not cover that step; tests do.
 - **Forked sessions.** Which session a fork came from is also looked up on disk. The checker assumes that the answer is right; tests with real Claude Code check that it is.
 - **Cleaned results.** With the shipped policy, VAAF takes secret lines out of search results and trusts Claude Code to show the agent the cleaned version. That is checked by tests against the real program, not by the model checker.
