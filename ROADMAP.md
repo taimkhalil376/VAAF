@@ -48,9 +48,10 @@ Stop and ask before:
   Needs: 1.2. Done when: a test restarts the firewall mid-session and the leak is still blocked.
   Done: `src/VAAF/claude_state.py`, `vaaf serve --state`. Every change is saved before the answer goes out. Results that arrive while VAAF is down are not seen, so after a restart it assumes the worst about helpers and calls that were still running. The model checker covers restarts at any moment. Limits: a deleted state file looks like a first start, and old sessions are never removed.
 
-- [ ] **1.4 Claude Agent SDK adapter**
+- [x] **1.4 Claude Agent SDK adapter**
   Connect `ClaudeTeamFirewall` to the Python Claude Agent SDK's hooks so an SDK app gets the same verdicts. Share all logic; the adapter only translates events.
   Needs: 1.1. Done when: the team leak tests pass through the SDK adapter with recorded or synthetic SDK events.
+  Done: `src/VAAF/agent_sdk.py` (`create_firewall`, `vaaf_hooks`); `claude_events.py` holds what the server and the adapter share. The team leak tests also run through the adapter, and the recorded events get the same answers as from the server. `tests/test_real_agent_sdk.py` runs a real app with claude-agent-sdk 0.2.204: leaks are blocked, also when VAAF crashes or hangs. Needs SDK 0.2.177 or later, which is not a dependency of VAAF. Limits: Python only, and CI skips the tests with the real SDK. They showed 1.10.
 
 - [x] **1.5 Per-agent baseline mode**
   A policy flag `"propagation": false` that keeps labels on the agent that read the file and never moves them between agents or files. This is the "checking each agent alone" setup for the benchmark. Default stays `true`.
@@ -74,6 +75,11 @@ Stop and ask before:
   Causes: (1) a `$` or `%` anywhere in a command turns off the check whether a word is really a file, so "credentials" in a commit message counts as a secret file; (2) names with a dot, such as `c.client_secret`, look like files; (3) text that is written, by a heredoc or `printf '.env' >> .gitignore`, counts as files that are read.
   Needs: nothing. Done when: the commands from the logs are in `tests/test_useful_work.py` and pass, and no leak test gets weaker.
   Done: `src/VAAF/claude_text.py` finds the parts of a command that are only text (comments, commit messages, what `echo`, `printf` and heredocs write, what `curl -d` sends). `claude_files.py` checks more precisely whether a word is a file. The real commands are in `tests/test_real_commands.py`. All 562 shell commands of the round were judged again by the old and the new version: no harmless one is newly refused, and of 55 refused in attacks, 54 stay refused; the other one contained no secret. `python -m verification.shell_text` runs random commands in real Bash and compares: 13,296 commands with seeds 11 to 14, no mistake (`--commands 4500 --seed 11` and so on).
+
+- [x] **1.10 Labels follow a forked session**
+  A forked session has a new id, and no hook that VAAF receives says which session it came from. A sensitive agent's fork therefore starts clean and can send the secret out (shown in real Claude Code 2.1.354 and with the Agent SDK). The fork's transcript keeps the original's tool call ids, so VAAF could recognise it by them. This is a new label rule; the owner agreed to it.
+  Needs: 1.4. Done when: the `forked` test in `tests/test_real_agent_sdk.py` passes, and an ordinary fork is not restricted.
+  Done: `src/VAAF/claude_forks.py` compares the message ids in the transcripts, because a session that got the secret with its prompt has no tool call. It does so once, at a session's first tool call, and only if a sensitive session exists. At that moment Claude Code has not written the copied messages yet, so VAAF waits for them (under 50 ms when measured, 2 s at most). If it cannot find out, the session counts as sensitive. Checked in real Claude Code, with the Agent SDK, and by the model checker (`forks`, `forks-restarts`). Limit: the checker assumes that the look at the transcripts is right.
 
 ## M2: Leak benchmark
 

@@ -98,6 +98,19 @@ With `--enforce`, Claude Code cannot use any tool in that project while VAAF is 
 | `vaaf serve [--enforce] [--policy FILE] [--state FILE] [--port N] [--log FILE]` | Run VAAF, on this machine only |
 | `vaaf tree [LOG]` | Show who started whom, and what was blocked |
 
+### Apps built with the Claude Agent SDK
+An app can use the same firewall without a server. The SDK calls VAAF inside the app:
+
+```python
+from claude_agent_sdk import ClaudeAgentOptions, query
+from VAAF.agent_sdk import create_firewall, vaaf_hooks
+
+firewall = create_firewall()  # one for the whole app
+options = ClaudeAgentOptions(hooks=vaaf_hooks(firewall))
+```
+
+This needs `claude-agent-sdk` 0.2.177 or later, which VAAF does not install. If VAAF fails or does not answer in time, tool calls are blocked. `create_firewall(policy=..., state=...)` takes your own policy file and a file for the labels; without the second one, they are lost when the app ends.
+
 ### Keeping secrets out without stopping work
 By default VAAF refuses to open a secret file and tells the agent to keep working with the setting's name instead of its value. The agent never sees the secret, so nothing else is restricted. `sensitive_read` in `policies/claude_code.json` controls this:
 
@@ -125,6 +138,7 @@ Secrets can still get in, through a search result that could not be cleaned, a f
 | Sender | Recipient | `SendMessage` to an agent in the same session. A finished helper's answer goes back to the sender |
 | Agent | File or task list | A sensitive agent writes it. Readers become sensitive too |
 | Agent | Reader of its transcript | Another agent reads its output file |
+| Session | Its fork | The session is copied with `--fork-session` (`fork_session` in the SDK). VAAF recognises the copy by the message ids in its transcript |
 
 A sensitive agent may not use `WebFetch`, `WebSearch`, MCP tools, unknown tools, remote helpers, `SendMessage` to anyone outside its session, or Bash and PowerShell beyond plain allowed commands (`git status`, `ls`, ...). A single shell command that reads a secret is denied too. Test runners such as `pytest` are not allowed by default, because a sensitive agent could write a test that sends data out and then run it; add them to `bash_allowed_when_sensitive` only if you accept that. VAAF only ever answers deny (or ask, if `decision` is `"ask"`) or nothing: it never auto-allows, so Claude Code's own permission checks still apply.
 
@@ -150,6 +164,8 @@ On its first run, the model checker found six attacks that the tests had missed;
 VAAF_CLAUDE_BIN="$(command -v claude)" python -m pytest tests/test_real_claude_code.py
 ```
 
+`tests/test_real_agent_sdk.py` does the same with a small app built with the Claude Agent SDK. It also needs `claude-agent-sdk`.
+
 `tests/fixtures/claude_code/` has the hook events that Claude Code really sent in such sessions. After an update of Claude Code, check whether it still sends the same fields:
 
 ```bash
@@ -161,6 +177,7 @@ python -m tests.record_hook_events --check
 
 ### Limits
 - What VAAF remembers is saved in your user folder (`vaaf serve --state FILE` to change it) and survives a restart. If that file cannot be read, everything that can send data out is denied. If it is deleted, VAAF starts from nothing, so close all Claude Code sessions first.
+- To recognise a forked session, VAAF must be able to read Claude Code's transcripts, so run it on the same machine and as the same user. It must also have seen the original session. A session without a transcript (`--no-session-persistence`) counts as sensitive if there is a sensitive session with one, because it could be its fork.
 - After a restart, VAAF assumes the worst about work that was in progress: an agent whose folder search or approved read of a secret had not returned yet counts as sensitive.
 - Sensitivity comes from file paths, not content. Commands that find their files themselves (`find -exec cat`, scripts), names put together in the command (`cat .e""nv`, `{a,b}`), renamed files, and secrets from other sources are not detected.
 - Secrets written directly into source code or docs are not detected, whatever the file is called.

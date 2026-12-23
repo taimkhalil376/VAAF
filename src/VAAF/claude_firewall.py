@@ -9,7 +9,8 @@ and the labels each one holds. Labels move:
   - to a file or task list that a sensitive agent writes, and on to its readers,
   - from a parent to the helper it starts,
   - from a helper back to its parent, and to anyone who messaged it, when it finishes,
-  - from a sender to the recipients of SendMessage.
+  - from a sender to the recipients of SendMessage,
+  - from a session to a copy ("fork") of it.
 
 By default an agent is not allowed to open a sensitive file at all, so it never
 becomes sensitive and can go on working (policy key "sensitive_read"). For the same
@@ -48,6 +49,7 @@ from threading import Lock
 
 from .claude_policy import (
     COMMAND_TOOLS,
+    COPIED_FROM,
     INDIRECT_SPAWN_TOOLS,
     SPAWN_TOOLS,
     TASK_READ_TOOLS,
@@ -134,6 +136,9 @@ class ClaudeTeamFirewall:
         self._file_labels: dict[str, set[str]] = {}
         self._pending: dict[str, dict[str, PendingSpawn]] = {}  # session -> tool_use_id -> spawn
         self._open_calls: dict[str, dict[str, OpenCall]] = {}   # session -> tool_use_id -> call
+        # session -> the sessions that were sensitive when it was first seen, so it can be a copy
+        # of them. None once that was checked. Not saved: after a restart, all are checked again.
+        self._possible_originals: dict[str, set[str] | None] = {}
         self._store: StateStore | None = None
         self._unsaved_files: set[str] = set()
         self.state_problem: str | None = None  # why the saved state could not be used
@@ -158,8 +163,12 @@ class ClaudeTeamFirewall:
         event = payload["hook_event_name"]
 
         with self._lock:
+            self._possible_originals.setdefault(session, self._sensitive_sessions() - {session})
             key = self._agent_key(session, payload.get("agent_id"))
             agent = self._ensure(session, key, payload.get("agent_type"))
+            if COPIED_FROM in payload and self._possible_originals[session] is not None:
+                self._possible_originals[session] = None
+                self._copy_session(payload[COPIED_FROM], session)
             verdict = PASS
             if event == "PreToolUse":
                 verdict = self._pre_tool(session, agent, payload)
@@ -186,6 +195,12 @@ class ClaudeTeamFirewall:
     def looks_secret_by_name_only(self, word: str) -> bool:
         """Is a vague name such as *secret* the only reason to take this for a secret file?"""
         return is_sensitive_path(word, self._policy) and not is_sensitive_path(word, self._policy, names=False)
+
+    def possible_originals(self, session: str) -> list[str] | None:
+        """Sensitive sessions that this one could be a copy of. None if that is settled."""
+        with self._lock:
+            possible = self._possible_originals.get(session, self._sensitive_sessions() - {session})
+            return None if possible is None else sorted(possible) if self._propagates() else []
 
     def labels(self, session_id: str, agent_id: str | None = None) -> set[str]:
         with self._lock:
@@ -347,6 +362,9 @@ class ClaudeTeamFirewall:
         while before != (before := sum(len(a.labels) for a in self._agents.values())):
             for agent in list(self._agents.values()):  # a helper may have finished, and so on upwards
                 self._report_back(agent)
+        # Which sessions are copies has to be found out again, and any of these can be the original.
+        sensitive = self._sensitive_sessions()
+        self._possible_originals = {s: sensitive - {s} for s in {self._session_of(a) for a in self._agents.values()}}
 
     def _remember_call(self, session: str, agent: TeamAgent, payload: dict, verdict: HookVerdict) -> None:
         tool, tool_use_id = payload["tool_name"], payload.get("tool_use_id")
@@ -435,6 +453,29 @@ class ClaudeTeamFirewall:
     def _agent_key(self, session: str, agent_id) -> str:
         name = agent_id if isinstance(agent_id, str) and agent_id else MAIN
         return f"{session}:{name}"
+
+    @staticmethod
+    def _session_of(agent: TeamAgent) -> str:
+        return agent.key.rpartition(":")[0]
+
+    def _sensitive_sessions(self) -> set[str]:
+        return {self._session_of(agent) for agent in self._agents.values() if SENSITIVE in agent.labels}
+
+    def _copy_session(self, originals: list[str] | None, session: str) -> None:
+        """This session is a copy of these, so its agents know what theirs knew."""
+        if not self._propagates():
+            return
+        if not isinstance(originals, list):
+            main = self._ensure(session, self._agent_key(session, None), None)
+            self._add(main, SENSITIVE, "may be a copy of a session that has seen a secret (VAAF could not read its transcript)")
+            return
+        for original in originals:
+            for agent in [a for a in self._agents.values() if self._session_of(a) == original and a.labels]:
+                key = self._agent_key(session, agent.key.rpartition(":")[2])
+                copy = self._agents.setdefault(key, TeamAgent(key, agent.agent_type, names=set(agent.names), parent_known=True))
+                self._copy_labels(agent, copy, "is a copy of an agent that has seen a secret")
+            if labels := self._file_labels.get(self._task_list(original)):
+                self._mark_file(self._task_list(session), labels)
 
     def _ensure(self, session: str, key: str, agent_type) -> TeamAgent:
         agent = self._agents.get(key)

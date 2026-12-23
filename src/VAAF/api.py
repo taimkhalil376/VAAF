@@ -1,12 +1,11 @@
 from contextlib import contextmanager
-from time import perf_counter
 from typing import Any
 
 from fastapi import Body, Depends, FastAPI, HTTPException, Response
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from .claude_files import with_expanded_files
+from .claude_events import handle_event
 from .claude_firewall import ClaudeTeamFirewall
 from .claude_hooks import HookLog
 from .exception import (
@@ -174,20 +173,7 @@ def create_app(
             counts as a hook failure, which blocks when onFailure is "block".
             """
             try:
-                verdict = None
-                began = perf_counter()
-                if claude_firewall:
-                    verdict = claude_firewall.handle(with_expanded_files(payload, claude_firewall))
-                handling_ms = (perf_counter() - began) * 1000 if claude_firewall else None
-                if hook_log is not None:
-                    try:
-                        hook_log.record(
-                            payload, received_by=principal,
-                            verdict=verdict.decision if verdict else None,
-                            handling_ms=handling_ms,
-                        )
-                    except OSError:
-                        pass  # a failed log write must never turn a deny into a pass
+                verdict = handle_event(payload, claude_firewall, hook_log, principal)
             except ValueError:
                 raise HTTPException(status_code=422, detail="Not a hook event") from None
             body = verdict.response() if verdict else None

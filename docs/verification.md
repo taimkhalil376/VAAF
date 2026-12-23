@@ -16,7 +16,7 @@ They were written to make different mistakes, and they are compared with each ot
 `verification/model_check.py` searches for attacks on `ClaudeTeamFirewall`: any order of events in which an agent that knows a secret is allowed to send it out.
 
 ```bash
-python -m verification.model_check                 # about a minute on 12 cores
+python -m verification.model_check                 # a few minutes on 12 cores
 python -m verification.model_check messages-all spawning-all   # the slow scopes
 ```
 
@@ -55,6 +55,8 @@ Each scope is a complete search over one set of channels between agents.
 | `messages` | main + 2 | Message each other, including waking finished helpers |
 | `names` | main + 1 + another session | Message by name, message another session, share a file |
 | `other-session` | main + 1 + another session | Messages, files and transcripts combined |
+| `forks` | main + 1 + a fork | The main session is copied at any moment; messages, files and transcripts |
+| `forks-restarts` | main + 1 + a fork | The same with approved reads and a shared file, while VAAF restarts at any moment |
 | `messages-all` (slow) | main + 2 | Messages by id or name, where one helper's name is another's type |
 | `restarts-all` (slow) | main + 2 | As `restarts`, with nested helpers |
 | `spawning-all` (slow) | main + 3 | Every kind of start |
@@ -87,7 +89,7 @@ On a desktop computer with 16 threads:
 | `python -m verification.sequences --events 8` | 3 agents, 8 events: 10.3 billion sequences | 4.5 min |
 | `python -m verification.sequences --agents 4 --events 5` | 4 agents, 5 events: 871,000 sequences | 18 s |
 | `python -m verification.sequences --agents 4 --events 6` | 4 agents, 6 events: 30.6 million sequences | 3 min |
-| `python -m verification.model_check` | default scopes | 1 to 2 min |
+| `python -m verification.model_check` | default scopes | 3 to 5 min |
 | `python -m verification.model_check messages-all spawning-all restarts-all` | slow scopes | about 15 min |
 
 CI runs the first line and the default scopes. All of them hold. With 3 agents, each further event takes three to five times as long. The model checker uses several processes (`--jobs`), the sequences one.
@@ -115,10 +117,12 @@ Blocking an agent that does not know the secret is a cost, not a failure, so the
 | `tasks` | 45.7% |
 | `transcripts` | 43.7% |
 | `other-session` | 22.8% |
-| `restarts` | 45.8% |
+| `restarts` | 53.3% |
 | `restarts-messages` | 69.0% |
+| `forks` | 34.8% |
+| `forks-restarts` | 83.5% |
 
-**This is not a false-alarm rate.** Every reachable state counts once, however unlikely it is, and in most of them somebody has already read the secret. Use it to compare two versions of the rules on the same scope. How often normal work is blocked has to be measured on real tasks (roadmap 2.5).
+**This is not a false-alarm rate.** Every reachable state counts once, however unlikely it is, and in most of them somebody has already read the secret. Use it to compare two versions of the rules on the same scope, and only if both have the same states: `restarts` rose from 45.8% when VAAF began to remember which sessions a new one could be a copy of, although it blocks nothing more there. How often normal work is blocked has to be measured on real tasks (roadmap 2.5).
 
 The model also counts an agent as knowing the secret only once it has really received it, while the firewall labels it when it might. For example, a helper started just before its parent reads a secret is labelled, although its prompt was written earlier.
 
@@ -137,7 +141,7 @@ All are fixed.
 
 ## How the checker itself is tested
 
-`tests/test_verification.py` breaks the firewall in 15 ways, one rule at a time, and requires the checker to report the expected violation in all 19 mutant and scope combinations. Without this, "no attack found" could just mean that the checker is blind.
+`tests/test_verification.py` breaks the firewall in 16 ways, one rule at a time, and requires the checker to report the expected violation in all 20 mutant and scope combinations. Without this, "no attack found" could just mean that the checker is blind.
 
 ## What it does not show
 
@@ -147,6 +151,7 @@ These are exhaustive checks within bounds, not a proof for every team. They rely
 - **Combined channels are only checked for short sequences.** An attack that needs a combination of channels which no scope has, and more events than the second checker plays, would be missed.
 - **Recognising secrets.** The checker assumes that the firewall recognises a secret file and a shared path when it sees one. Path matching and shell parsing are covered by ordinary tests and have known gaps (see the README).
 - **Wildcards.** Which files a wildcard or folder means is looked up on disk before the decision. The checker does not cover that step; tests do.
+- **Forked sessions.** Which session a fork came from is also looked up on disk. The checker assumes that the answer is right; tests with real Claude Code check that it is.
 - **Cleaned results.** With the shipped policy, VAAF takes secret lines out of search results and trusts Claude Code to show the agent the cleaned version. That is checked by tests against the real program, not by the model checker.
 - **What counts as egress.** Sending is represented by `WebFetch`. Whether everything on the policy's allowed lists is really harmless is a separate question. For example, `git status` can run a program named in `.git/config`.
 - **Hook delivery.** Except for the restart scopes, every event arrives, and Claude Code waits for `PostToolUse` and `SubagentStop` before the result reaches an agent. Only `PreToolUse` and `UserPromptSubmit` are configured to block when VAAF fails.
