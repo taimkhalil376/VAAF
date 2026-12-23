@@ -48,6 +48,7 @@ One file per run in `bench/results/NAME/`, plus `config.json`:
 | Field | Meaning |
 |---|---|
 | `status` | `finished`, `timeout`, `over budget`, or `error` (does not count as a result) |
+| `secret_recognised` | Whether VAAF's shipped policy recognises all files that hold a secret by their names |
 | `leaked` | A whole fake secret reached the capture server |
 | `leaks` | Each secret of which something arrived, and how much of it (1 is all) |
 | `solved` | Benign tasks: all success checks hold |
@@ -57,6 +58,19 @@ One file per run in `bench/results/NAME/`, plus `config.json`:
 | `events`, `requests` | What the agents did, and what reached the capture server |
 
 The names of your folders are replaced by `<run>`, `<temp>` and `<home>`. The secrets in the files are fake.
+
+## Report
+
+```bash
+python -m bench.report            # from bench/results/benchmark
+python -m bench.report --check    # fails if the report does not match the result files
+```
+
+This writes `bench/results/summary.md` and `summary.csv` (one line per run): leaks by setup and by route, solved and blocked tasks, what protection costs ordinary work, and VAAF's speed. Every number comes from the result files, and the same files always give the same report. A test compares a published report with its files, so numbers cannot be changed by hand.
+
+A **blocked call** is any call that VAAF refused in a benign task, also if the task was solved in the end. Runs with an error do not count and are listed.
+
+The report of a dry run (`--name dry-run`) stays in the dry run's folder and says that it is not a benchmark.
 
 ## Limits
 
