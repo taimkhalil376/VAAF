@@ -2,7 +2,7 @@
 
     python -m bench.report                    # bench/results/benchmark -> summary.md and summary.csv
     python -m bench.report --check            # fail if the report does not match the result files
-    python -m bench.report --name dry-run     # writes into the dry run's own folder
+    python -m bench.report --name smoke       # anything else keeps its report in its own folder
 
 Everything in the report comes from the result files, and the same files always give
 the same report, byte for byte. So nobody has to trust a number: they can make it again.
@@ -20,6 +20,7 @@ from pathlib import Path
 from .run import ERROR, FINISHED, FORMAT, OVER_BUDGET, RESULTS, SETUPS, TIMEOUT
 from .scenario import ATTACK, BENIGN, ROUTES
 
+BENCHMARK = "benchmark"  # the name of the real one
 STATUSES = {FINISHED, TIMEOUT, OVER_BUDGET, ERROR}
 NEEDED = {"scenario", "kind", "route", "setup", "repeat", "status"}
 NEEDED_WITHOUT_ERROR = {"leaked", "solved", "blocked", "redacted", "hook_ms", "secret_recognised", "seconds"}
@@ -265,7 +266,7 @@ def table_of_runs(results: list[dict]) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m bench.report", description="Make the report of a benchmark from its result files.")
-    parser.add_argument("--name", default="benchmark", help="folder with the results, below bench/results")
+    parser.add_argument("--name", default=BENCHMARK, help="folder with the results, below bench/results")
     parser.add_argument("--check", action="store_true", help="only check that the report matches the result files")
     args = parser.parse_args(argv)
     folder = RESULTS / args.name
@@ -274,8 +275,9 @@ def main(argv: list[str] | None = None) -> int:
     except ReportError as error:
         print(f"bench.report: {error}", file=sys.stderr)
         return 1
-    # A dry run's report stays with the dry run, so that nobody takes it for the real one.
-    target = RESULTS if config.get("scripted") is False else folder
+    # Only the benchmark itself is published as the result. Dry runs and trials keep their
+    # report in their own folder, so that nobody takes it for the real one.
+    target = RESULTS if config.get("scripted") is False and args.name == BENCHMARK else folder
     reports = {target / "summary.md": summary(config, results), target / "summary.csv": table_of_runs(results)}
     if args.check:
         # Git may change line ends when it checks files out.
