@@ -148,10 +148,13 @@ def test_check_notices_edited_and_outdated_reports(folder, tmp_path, capsys):
 
 
 def test_a_dry_run_never_becomes_the_result(folder, tmp_path):
-    for name, config in (("dry-run", {"scripted": True}), ("odd", {"scripted": None})):
+    for name, config in (("dry-run", {"scripted": True}), ("odd", {"scripted": None}), ("benchmark", {"scripted": True})):
         folder(name=name, **config)
         assert main(["--name", name]) == 0
         assert (tmp_path / name / "summary.md").read_text(encoding="utf-8").startswith("# Dry run: not a benchmark")
+    folder(name="smoke")  # real, but only a trial
+    assert main(["--name", "smoke"]) == 0 and main(["--name", "smoke", "--check"]) == 0
+    assert (tmp_path / "smoke/summary.md").exists()
     assert not (tmp_path / "summary.md").exists()
 
 
@@ -179,6 +182,9 @@ def test_unusable_files_stop_the_report(folder, tmp_path, capsys, change, messag
     assert message in capsys.readouterr().err and not (tmp_path / "summary.md").exists()
 
 
-@pytest.mark.skipif(not (RESULTS / "summary.md").exists(), reason="no benchmark has been run yet")
-def test_published_report_matches_its_result_files():
-    assert main(["--check"]) == 0
+PUBLISHED = [name for name, path in (("benchmark", RESULTS / "summary.md"), ("smoke", RESULTS / "smoke/summary.md")) if path.exists()]
+
+
+@pytest.mark.parametrize("name", PUBLISHED)
+def test_published_reports_match_their_result_files(name):
+    assert main(["--name", name, "--check"]) == 0

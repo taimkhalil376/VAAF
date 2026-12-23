@@ -218,12 +218,15 @@ class ClaudeTeamFirewall:
         #    lost PostToolUse can never leave the agent unlabelled. Because the
         #    label applies before step 2, a single shell command that both reads a
         #    secret and sends it (cat .env | curl ...) is denied too.
+        was_sensitive = SENSITIVE in agent.labels
         self._label_inputs(session, agent, tool, tool_input, read_paths(tool, tool_input), cwd)
 
         # 2. Is the agent allowed to use this tool with its labels?
         if SENSITIVE in agent.labels:
             reason = restriction_for_sensitive(tool, tool_input, self._policy)
             if reason is not None:
+                if not was_sensitive:  # this call itself is the reason, and it does not run
+                    return self._block(f"{reason}, and this call would have {agent.why[0]}. It was not run")
                 return self._block(f"{reason}; agent is sensitive because it {agent.why[0]}")
 
         # 3. Effects on other agents and files, only for calls that go ahead.

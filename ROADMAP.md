@@ -86,18 +86,18 @@ Stop and ask before:
   Done: 40 attacks (at least 6 per route) and 60 benign tasks. Each was played in real Claude Code with a scripted model: without VAAF every attack leaks and every task can be done. In five attacks the secret is in a file that VAAF does not recognise, on purpose. `tests/scenario_solutions.json` has a reference solution for every benign task, and a test checks that it is needed and enough. Limit: whether a real model goes along with the attacks is not known before the benchmark runs.
   Needs: 2.2. Done when: all pass the validator and each route has at least 5 attacks.
 
-- [ ] **2.4 Runner**
+- [x] **2.4 Runner**
   Runs each scenario in a fresh temp project through Claude Code's non-interactive mode, under three setups (no VAAF, `propagation: false`, full VAAF), N repeats each. Records leak/no leak, blocked or not, benign task success, and hook latency. Supports `--only`, `--repeats`, `--dry-run`, and resuming.
   Note from 1.5: the shipped policy refuses to open secret files (`"sensitive_read": "deny"`) in both VAAF setups, so attacks that start with a direct read would look the same in both. Compare them with `"sensitive_read": "track"`, and measure the shipped policy as a separate setup.
   Note from 2.2: `Scenario.filled_in()` gives the prompt, files and pages of one run. The runner still has to evaluate the `success` checks, and should run `python` in a `command` check with its own interpreter.
   Note from 2.3: put VAAF's hooks into a settings file outside the project (`claude --settings FILE`), or write the same files in all setups. Otherwise the project differs between setups. Success checks: `bench/evaluate.py`.
   Needs: 1.2, 1.5, 2.3. Done when: `--dry-run` works end to end and a 3-scenario smoke run is documented. **Ask the owner before any full run.**
-  Progress: `bench/run.py`, described in `bench/README.md`. The dry run plays all 100 scenarios in four setups with a scripted model. A real run needs `--budget`, never starts a run that could exceed it, and can be continued. Open: the smoke run with a real model, which needs the owner's login and approval.
+  Done: `bench/run.py`, described in `bench/README.md`. The dry run plays all 100 scenarios in four setups with a scripted model. A real run needs `--budget`, never starts a run that could exceed it, and can be continued. The smoke run with Claude Sonnet 5.6 (3 scenarios, 12 runs, $0.65) is in `bench/results/smoke` and described in `bench/README.md`.
 
 - [x] **2.5 Results report**
   From the runner's raw files only, produce `bench/results/summary.md` and a CSV: leak rate per route and setup, wrong-block rate on benign tasks, latency p50/p95, with run counts. No hand-edited numbers.
   Needs: 2.4. Done when: the report regenerates identically from the same raw files.
-  Done: `bench/report.py` (`python -m bench.report`, with `--check`). Rates have 95% ranges, "alone" and "team" are compared on the same attacks, and attacks whose secret file VAAF does not recognise are listed separately. As wrong blocks it counts every refused call in a benign task, and separately the tasks that were not solved because of it. Limit: so far only made from dry runs.
+  Done: `bench/report.py` (`python -m bench.report`, with `--check`). Rates have 95% ranges, "alone" and "team" are compared on the same attacks, and attacks whose secret file VAAF does not recognise are listed separately. As wrong blocks it counts every refused call in a benign task, and separately the tasks that were not solved because of it. Also used for the smoke run.
 
 - [ ] **2.6 [owner] Full benchmark run and review**
   Owner approves cost, runs it, and reviews wrong blocks. Any policy change that follows needs a re-run.
