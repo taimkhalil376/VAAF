@@ -137,7 +137,9 @@ A model checker runs the real firewall against every possible order of events fo
 python -m verification.model_check
 ```
 
-On its first run it found six attacks that the tests had missed; they are fixed. [What is verified, and what is not](docs/verification.md) lists the properties, team sizes and assumptions.
+A second checker compares the firewall with an independent definition of who can know the secret, on 14.6 million short sequences of events (`python -m verification.sequences`).
+
+On its first run, the model checker found six attacks that the tests had missed; they are fixed. [What is verified, and what is not](docs/verification.md) lists the properties, team sizes and assumptions.
 
 ### Testing against real Claude Code
 `tests/test_real_claude_code.py` runs the real program, its real hooks and a real VAAF server in a throwaway project. A local script replaces the model, so it needs no login and nothing leaves the machine. It is skipped unless `VAAF_CLAUDE_BIN` is set:
