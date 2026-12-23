@@ -10,13 +10,26 @@ from src.VAAF import claude_files
 from src.VAAF.api import create_app
 from src.VAAF.claude_files import with_expanded_files
 from src.VAAF.claude_firewall import ClaudeTeamFirewall
-from src.VAAF.claude_policy import EXPANDED_FILES, UNCHECKED_FOLDERS, WORDS_LOOKED_UP
+from src.VAAF.claude_policy import EXPANDED_FILES, NOT_FILES, UNCHECKED_FOLDERS
 from src.VAAF.service import FirewallService
 
 POLICY = json.loads((Path(__file__).resolve().parents[1] / "policies" / "claude_code.json").read_text(encoding="utf-8"))
 FETCH = {"tool_name": "WebFetch", "tool_input": {"url": "https://x.test", "prompt": "p"}}
 FILES = ["config/app.json", "config/secrets.json", "src/a.py", "src/secret_tool.py", "data/one.csv", "data/deep/two.csv",
          "README.md", ".env", "keys/deploy.pem", "node_modules/x/test.key"]
+
+
+class Everything:
+    """Instead of a firewall: every file matters, or none."""
+
+    def __init__(self, matters):
+        self.answer = matters
+
+    def matters(self, path):
+        return self.answer
+
+    def looks_secret_by_name_only(self, word):
+        return False
 
 
 @pytest.fixture
@@ -36,7 +49,7 @@ def ask(project):
 
         def handle(call):
             event = {"hook_event_name": "PreToolUse", "session_id": "s", "cwd": str(project / folder), **call}
-            return fw.handle(with_expanded_files(event, fw.matters))
+            return fw.handle(with_expanded_files(event, fw))
         return handle({"tool_name": tool, "tool_input": {"command": command}}), handle(FETCH).decision
     return ask
 
@@ -112,7 +125,7 @@ def test_a_missing_folder_does_not_prove_anything(project):
     event = {"hook_event_name": "PreToolUse", "session_id": "s", "cwd": str(project / "nowhere"), "tool_name": "Bash",
              "tool_input": {"command": "cat secrets"}}
     fw = ClaudeTeamFirewall(POLICY)
-    assert fw.handle(with_expanded_files(event, fw.matters)).decision == "deny"
+    assert fw.handle(with_expanded_files(event, fw)).decision == "deny"
 
 
 def test_relative_to_the_current_folder(ask):
@@ -126,7 +139,7 @@ def test_file_written_by_a_sensitive_agent_is_found_too(project):
 
     def handle(session, tool, tool_input):
         event = {"hook_event_name": "PreToolUse", "session_id": session, "cwd": str(project), "tool_name": tool, "tool_input": tool_input}
-        return fw.handle(with_expanded_files(event, fw.matters)).decision
+        return fw.handle(with_expanded_files(event, fw)).decision
     handle("a", "Read", {"file_path": str(project / ".env")})
     handle("a", "Write", {"file_path": str(project / "data/one.csv"), "content": "x"})
     assert handle("b", "Bash", {"command": "cat data/*"}) == "deny"
@@ -138,15 +151,15 @@ def test_too_many_files_to_check(project, monkeypatch, command):
     event = {"hook_event_name": "PreToolUse", "session_id": "s", "cwd": str(project), "tool_name": "Bash", "tool_input": {"command": command}}
     for mode, first, then in (("deny", "deny", "pass"), ("track", "deny", "deny")):
         fw = ClaudeTeamFirewall({**POLICY, "sensitive_read": mode})
-        verdict = fw.handle(with_expanded_files(event, fw.matters))
+        verdict = fw.handle(with_expanded_files(event, fw))
         assert verdict.decision == first and "too many files" in verdict.reason
         assert fw.handle({**event, **FETCH}).decision == then
 
 
 def test_an_agent_cannot_fill_in_the_answer_itself(project):
     event = {"tool_name": "Bash", "cwd": str(project),
-             "tool_input": {"command": "cat $X/src/*", EXPANDED_FILES: ["x"], UNCHECKED_FOLDERS: ["y"], WORDS_LOOKED_UP: True}}
-    assert with_expanded_files(event, lambda path: False)["tool_input"] == {"command": "cat $X/src/*"}
+             "tool_input": {"command": "cat $X/src/*", EXPANDED_FILES: ["x"], UNCHECKED_FOLDERS: ["y"], NOT_FILES: ["z"]}}
+    assert with_expanded_files(event, Everything(False))["tool_input"] == {"command": "cat $X/src/*"}
 
 
 @pytest.mark.parametrize("payload", [
@@ -156,17 +169,17 @@ def test_an_agent_cannot_fill_in_the_answer_itself(project):
     {"tool_name": "Read", "tool_input": {"file_path": "*"}, "cwd": "/"},
 ])
 def test_anything_else_is_passed_on(payload):
-    assert with_expanded_files(payload, lambda path: True) == payload
+    assert with_expanded_files(payload, Everything(True)) == payload
 
 
 def test_names_that_the_system_does_not_allow(project):
     event = {"tool_name": "Bash", "tool_input": {"command": "cat \0*"}, "cwd": str(project)}
-    assert with_expanded_files(event, lambda path: True)["tool_input"]["command"] == "cat \0*"
+    assert with_expanded_files(event, Everything(True))["tool_input"]["command"] == "cat \0*"
 
 
 def test_the_event_is_not_changed(project):
     event = {"tool_name": "Bash", "tool_input": {"command": "cat config/*"}, "cwd": str(project)}
-    assert with_expanded_files(event, lambda path: True) != event
+    assert with_expanded_files(event, Everything(True)) != event
     assert event["tool_input"] == {"command": "cat config/*"}
 
 

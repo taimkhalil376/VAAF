@@ -177,7 +177,7 @@ def create_app(
                 verdict = None
                 began = perf_counter()
                 if claude_firewall:
-                    verdict = claude_firewall.handle(with_expanded_files(payload, claude_firewall.matters))
+                    verdict = claude_firewall.handle(with_expanded_files(payload, claude_firewall))
                 handling_ms = (perf_counter() - began) * 1000 if claude_firewall else None
                 if hook_log is not None:
                     try:

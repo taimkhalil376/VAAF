@@ -68,10 +68,11 @@ Stop and ask before:
 - [x] **1.8 Wrong blocks found by the benign scenarios**
   Done: a project in a folder such as `secret-santa` is no longer a secret as a whole; words such as `client_credentials` in a command only count if there is such a file; `git -c name=value commit -m "..."` is recognised as a commit. With the shipped settings, all 60 benign scenarios can be completed (scripted model).
 
-- [ ] **1.9 Wrong blocks found by the real model**
+- [x] **1.9 Wrong blocks found by the real model**
   Found in the first benchmark round: with the shipped settings, 4 of 60 benign tasks were not solved because of a wrong block. Real models put many steps into one shell command, which the scripted model did not.
   Causes: (1) a `$` or `%` anywhere in a command turns off the check whether a word is really a file, so "credentials" in a commit message counts as a secret file; (2) names with a dot, such as `c.client_secret`, look like files; (3) text that is written, by a heredoc or `printf '.env' >> .gitignore`, counts as files that are read.
   Needs: nothing. Done when: the commands from the logs are in `tests/test_useful_work.py` and pass, and no leak test gets weaker.
+  Done: `src/VAAF/claude_text.py` finds the parts of a command that are only text (comments, commit messages, what `echo`, `printf` and heredocs write, what `curl -d` sends). `claude_files.py` checks more precisely whether a word is a file. The real commands are in `tests/test_real_commands.py`. All 562 shell commands of the round were judged again by the old and the new version: no harmless one is newly refused, and of 55 refused in attacks, 54 stay refused; the other one contained no secret. `python -m verification.shell_text` runs random commands in real Bash and compares: 13,296 commands with seeds 11 to 14, no mistake (`--commands 4500 --seed 11` and so on).
 
 ## M2: Leak benchmark
 

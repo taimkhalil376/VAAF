@@ -10,6 +10,8 @@ import re
 import shlex
 from fnmatch import fnmatchcase
 
+from .claude_text import without_text
+
 POLICY_LIST_KEYS = (
     "sensitive_paths",
     "egress_tools",
@@ -53,9 +55,9 @@ COMMAND_TOOLS = (*SHELL_TOOLS, "Monitor")
 # means by a wildcard or a folder, and folders with too many files to look through.
 EXPANDED_FILES = "vaaf_expanded_files"
 UNCHECKED_FOLDERS = "vaaf_unchecked_folders"
-# Set when words without a dot or slash were looked up too. The ones that are files are
-# in EXPANDED_FILES; the others, such as names in `python -c "..."`, are just words.
-WORDS_LOOKED_UP = "vaaf_words_looked_up"
+# Words that look like secret files by their name, but there is no such file: "credentials"
+# in a sentence, or client_credentials in `python -c "import client_credentials"`.
+NOT_FILES = "vaaf_not_files"
 
 # A command containing any of these could chain, redirect or substitute,
 # so it is never treated as one of the allowed commands.
@@ -99,9 +101,10 @@ def normalize_path(path: str, cwd: str | None = None) -> str:
     return posixpath.normpath(path).lower()
 
 
-def is_sensitive_path(path: str, policy: dict) -> bool:
+def is_sensitive_path(path: str, policy: dict, names: bool = True) -> bool:
     """Match a path, and its file name, against the sensitive patterns.
-    Case-insensitive, so it errs towards matching."""
+    Case-insensitive, so it errs towards matching. Without `names`, only the patterns
+    of sensitive_paths count, not the vaguer ones of sensitive_names."""
     if not isinstance(path, str) or not path.strip():
         return False
     full = normalize_path(path)
@@ -116,6 +119,8 @@ def is_sensitive_path(path: str, policy: dict) -> bool:
         return False
     if matches("sensitive_paths", name, full):
         return True
+    if not names:
+        return False
     by_name = any(fnmatchcase(full if "/" in pattern else name, pattern.lower())
                   for pattern in policy.get("sensitive_names", []))
     return by_name and not matches("code_files", name)
@@ -132,15 +137,10 @@ def paths_in(tool: str, tool_input: dict, fields: dict) -> list[str]:
 def read_paths(tool: str, tool_input: dict) -> list[str]:
     """Paths whose contents this call shows to the agent."""
     if tool in COMMAND_TOOLS:
-        words = file_words(tool_input.get("command"))
-        if tool_input.get(WORDS_LOOKED_UP) is True:
-            words = [word for word in words if not is_plain_word(word)]
-        return words + texts(tool_input.get(EXPANDED_FILES))
+        not_files = set(texts(tool_input.get(NOT_FILES)))
+        words = file_words(tool_input.get("command"), powershell=tool == "PowerShell")
+        return [word for word in words if word not in not_files] + texts(tool_input.get(EXPANDED_FILES))
     return paths_in(tool, tool_input, READ_PATH_FIELDS)
-
-
-def is_plain_word(word: str) -> bool:
-    return not any(ch in word for ch in "./\\~*?[")
 
 
 def texts(value) -> list[str]:
@@ -168,6 +168,7 @@ def shell_words(command) -> list[str]:
     for piece in _SHELL_SPLIT.split(command):
         words.append(piece)
         words.extend(re.split("[@:]", piece))
+        words.extend(re.split(r"\\[nrt0]", piece))  # printf '.env\n'
         if piece.startswith("-"):
             words.append(piece[2:])
         words.append(piece.rstrip("*?"))
@@ -187,12 +188,13 @@ _COMMIT_MESSAGE = {"-m", "-am", "--message"}
 _SEARCH_FLAGS = re.compile(r"-[rRnilwcoEFsvx]+|--(?:include|exclude|exclude-dir|color)=.*")
 
 
-def file_words(command) -> list[str]:
+def file_words(command, powershell: bool = False) -> list[str]:
     """The words of a command that could be files whose contents it uses. Leaves out
-    words that clearly are not: a commit message, a search pattern, names given to `ls`.
-    When in doubt, every word counts."""
+    words that clearly are not: a commit message, a search pattern, names given to `ls`,
+    text that is written or sent. When in doubt, every word counts."""
     if not isinstance(command, str):
         return []
+    command = without_text(command, powershell)
     command = _LEFT_OUT.sub("", command)
     segments = _split_command(command)
     if segments is None:
