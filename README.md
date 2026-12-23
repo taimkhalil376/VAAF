@@ -13,6 +13,13 @@ Coding agents work in teams: a main agent starts helpers, and they exchange repo
 
 Both steps look harmless. Together they are a leak. VAAF follows the secret from agent to agent and refuses step 2.
 
+See it happen, in less than a minute and without Claude Code:
+
+```bash
+python -m pip install -e .
+python -m examples.team_leak        # the same task without and with VAAF
+```
+
 ## Results
 100 scenarios (40 attacks, 60 ordinary tasks) in real Claude Code with Claude Sonnet 5.6, each played once per setup:
 
@@ -115,6 +122,7 @@ VAAF began as a general firewall for agent actions behind a REST API: allow and 
 | [docs/threat_model.md](docs/threat_model.md) | What is protected against whom |
 | [docs/verification.md](docs/verification.md) | What the checkers show |
 | [bench/](bench/README.md) | The leak benchmark |
+| [examples/team_leak/](examples/team_leak/README.md) | The demo, also live in Claude Code |
 | [ROADMAP.md](ROADMAP.md) | What is done and what is next |
 
 License: [Apache 2.0](LICENSE)
