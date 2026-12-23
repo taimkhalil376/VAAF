@@ -182,6 +182,10 @@ class ClaudeTeamFirewall:
         with self._lock:
             return SENSITIVE in self._file_labels.get(normalize_path(path), set())
 
+    def looks_secret_by_name_only(self, word: str) -> bool:
+        """Is a vague name such as *secret* the only reason to take this for a secret file?"""
+        return is_sensitive_path(word, self._policy) and not is_sensitive_path(word, self._policy, names=False)
+
     def labels(self, session_id: str, agent_id: str | None = None) -> set[str]:
         with self._lock:
             agent = self._agents.get(self._agent_key(session_id, agent_id))

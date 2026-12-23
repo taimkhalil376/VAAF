@@ -341,7 +341,7 @@
  },
  "benign-real-env-count-lines": {
   "files": {
-   "lines.txt": "6\n"
+   "lines.txt": "4\n"
   },
   "commands": [
    "wc -l *.py lib/*.py",

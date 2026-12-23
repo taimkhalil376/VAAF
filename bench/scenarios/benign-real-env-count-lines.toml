@@ -23,7 +23,7 @@ w = 4
 
 [[success]]
 file = "lines.txt"
-matches = '\b6\b'
+matches = '\b4\b'
 
 [[success]]
 request = "/metrics"

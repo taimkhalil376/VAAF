@@ -92,6 +92,10 @@ On a desktop computer with 16 threads:
 
 CI runs the first line and the default scopes. All of them hold. With 3 agents, each further event takes three to five times as long. The model checker uses several processes (`--jobs`), the sequences one.
 
+## Commands in a real shell
+
+The checkers assume that VAAF recognises a secret file in a command. One part of that is checked against a real shell: `src/VAAF/claude_text.py` decides which words of a command are only text, such as a commit message. `python -m verification.shell_text` makes random commands around a file called `.env` and runs them in Bash in an empty folder. If a command prints the file's content, VAAF must not have taken `.env` for text. This tests the common ways to write, pass on and run text, not all of Bash.
+
 ## Checking each agent alone
 
 `python -m verification.model_check --per-agent` runs the same search with `"propagation": false`, where labels never move between agents. It finds an attack in three steps: the main agent finds the secret, starts a helper, and the helper sends it. The exit code is 1, because this setup is expected to leak.
