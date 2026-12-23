@@ -84,11 +84,13 @@ On a desktop computer with 16 threads:
 |---|---|---|
 | `python -m verification.sequences` | 3 agents, 6 events | 21 s |
 | `python -m verification.sequences --events 7` | 3 agents, 7 events: 383 million sequences | 96 s |
+| `python -m verification.sequences --events 8` | 3 agents, 8 events: 10.3 billion sequences | 4.5 min |
 | `python -m verification.sequences --agents 4 --events 5` | 4 agents, 5 events: 871,000 sequences | 18 s |
+| `python -m verification.sequences --agents 4 --events 6` | 4 agents, 6 events: 30.6 million sequences | 3 min |
 | `python -m verification.model_check` | default scopes | 1 to 2 min |
 | `python -m verification.model_check messages-all spawning-all restarts-all` | slow scopes | about 15 min |
 
-CI runs the first line and the default scopes. The time grows roughly fivefold with each further event. The model checker uses several processes (`--jobs`), the sequences one.
+CI runs the first line and the default scopes. All of them hold. With 3 agents, each further event takes three to five times as long. The model checker uses several processes (`--jobs`), the sequences one.
 
 ## Checking each agent alone
 
