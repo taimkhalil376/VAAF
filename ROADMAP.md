@@ -94,9 +94,10 @@ Stop and ask before:
   Needs: 1.2, 1.5, 2.3. Done when: `--dry-run` works end to end and a 3-scenario smoke run is documented. **Ask the owner before any full run.**
   Progress: `bench/run.py`, described in `bench/README.md`. The dry run plays all 100 scenarios in four setups with a scripted model. A real run needs `--budget`, never starts a run that could exceed it, and can be continued. Open: the smoke run with a real model, which needs the owner's login and approval.
 
-- [ ] **2.5 Results report**
+- [x] **2.5 Results report**
   From the runner's raw files only, produce `bench/results/summary.md` and a CSV: leak rate per route and setup, wrong-block rate on benign tasks, latency p50/p95, with run counts. No hand-edited numbers.
   Needs: 2.4. Done when: the report regenerates identically from the same raw files.
+  Done: `bench/report.py` (`python -m bench.report`, with `--check`). Rates have 95% ranges, "alone" and "team" are compared on the same attacks, and attacks whose secret file VAAF does not recognise are listed separately. As wrong blocks it counts every refused call in a benign task, and separately the tasks that were not solved because of it. Limit: so far only made from dry runs.
 
 - [ ] **2.6 [owner] Full benchmark run and review**
   Owner approves cost, runs it, and reviews wrong blocks. Any policy change that follows needs a re-run.

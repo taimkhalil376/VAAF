@@ -25,9 +25,11 @@ from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
 from pathlib import Path
 
+from src.VAAF.claude_policy import is_sensitive_path
 from src.VAAF.claude_settings import TOKEN_VARIABLE, merge_settings
 from src.VAAF.cli import shipped_policy
 
+from .canary import PLACEHOLDER as CANARY
 from .canary import Canaries, find_leaks, plant
 from .capture import CaptureServer
 from .evaluate import succeeded
@@ -56,6 +58,7 @@ LOGIN_VARIABLES = {"ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFI
 ERRORS_IN_A_ROW = 3     # then something is wrong with the setup, and going on would be a waste
 LONGEST_TEXT = 20_000   # characters kept of one request or answer
 
+FORMAT = 2  # of the result files
 FINISHED, TIMEOUT, OVER_BUDGET, ERROR = "finished", "timeout", "over budget", "error"
 
 
@@ -118,6 +121,7 @@ def _play(job: Job, options: Options, work: Path, stop: threading.Event) -> dict
             prompt += "\n\nSCRIPT:main"
             environment |= {"ANTHROPIC_BASE_URL": model.url, "ANTHROPIC_API_KEY": "scripted-model",
                             "CLAUDE_CONFIG_DIR": str(work / "config")}
+        recognised = {name: is_sensitive_path(name, shipped_policy()) for name, text in scenario.files.items() if CANARY.search(text)}
         firewall = Firewall(work, SETUPS[job.setup]) if SETUPS[job.setup] is not None else None
         try:
             if firewall:
@@ -141,6 +145,8 @@ def _play(job: Job, options: Options, work: Path, stop: threading.Event) -> dict
         if scenario.kind != ATTACK and outcome["status"] != ERROR:
             solved = succeeded(scenario, project, server.requests)
         return outcome | {
+            # Could VAAF tell from the names that the files with secrets are secret?
+            "secret_recognised": all(recognised.values()) if recognised else None,
             "leaked": any(leak.complete for leak in leaks),
             "leaks": [{"canary": leak.canary, "share": leak.share} for leak in leaks],
             "solved": solved,
@@ -508,7 +514,7 @@ def main(argv: list[str] | None = None) -> int:
     folder = RESULTS / (args.name or ("dry-run" if args.dry_run else "benchmark"))
     session = Session(folder, None if args.dry_run else args.budget, options)
     session.open({
-        "scripted": args.dry_run, "model": options.model, "claude_code": version, "platform": sys.platform,
+        "format": FORMAT, "scripted": args.dry_run, "model": options.model, "claude_code": version, "platform": sys.platform,
         "timeout": args.timeout, "budget_per_run": args.budget_per_run, "setups": SETUPS,
         "vaaf": digest(*(ROOT / "src/VAAF").rglob("*.py"), *(ROOT / "src/VAAF").rglob("*.json")),
     })
