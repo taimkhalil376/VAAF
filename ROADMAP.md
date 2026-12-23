@@ -151,9 +151,10 @@ Stop and ask before:
   Needs: 1.2.
   Done: `python -m examples.team_leak` replays events recorded in real Claude Code, without VAAF and with the shipped settings, and with `--alone` also with each agent checked on its own. Allowed calls are really carried out, so the secret really arrives at a local server. A test with real Claude Code gives the same answers. Live steps and a plan for the video: `examples/team_leak/README.md`. Limit: the live steps were tried with a scripted model, not with a real one.
 
-- [ ] **4.3 Write-up draft**
+- [x] **4.3 Write-up draft**
   `docs/writeup.md`, 6 to 8 pages: problem, design, label rules, benchmark method and results (copied from `bench/results/` only), checker bounds and result, limits, related work. Mark anything unverified with `TODO(owner)`.
   Needs: 2.5, 3.2.
+  Done: `docs/writeup.md`, about 3,400 words. `tests/test_docs.py` compares its result tables, routes, costs and times with the result files, and checks that every reference is used. Related work is based on abstracts and on one search, not on a systematic review: tracking secrets between agents is not new (SafeFlow and others), so the text claims only the combination. Five places are marked `TODO(owner)`.
 
 - [ ] **4.4 [owner] Release**
   Owner reviews, merges, tags v2.0 and publishes.

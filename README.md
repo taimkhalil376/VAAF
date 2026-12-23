@@ -107,7 +107,7 @@ python -m bench.run --dry-run             # the benchmark with a scripted model:
 
 ## What it does not do
 - **It does not look into files.** A secret in a file with an ordinary name, in source code, or printed by a program is not noticed.
-- **It is not a sandbox.** A shell command can hide what it does, and a program that an agent starts can read and send files itself. Use Claude Code's sandbox as a second layer.
+- **It is not a sandbox.** A shell command can hide what it does, and a program that an agent starts can read and send files itself. Use Claude Code's sandbox as a second layer (macOS, Linux and WSL2).
 - **It only protects sessions that it sees**: projects with its hooks, on the same machine.
 
 [All known gaps](docs/team_firewall.md#limits) · [Threat model](docs/threat_model.md)
@@ -121,6 +121,7 @@ VAAF began as a general firewall for agent actions behind a REST API: allow and 
 | [docs/architecture.md](docs/architecture.md) | How both firewalls are built |
 | [docs/threat_model.md](docs/threat_model.md) | What is protected against whom |
 | [docs/verification.md](docs/verification.md) | What the checkers show |
+| [docs/writeup.md](docs/writeup.md) | Draft of a paper: design, results, what each method found, related work |
 | [bench/](bench/README.md) | The leak benchmark |
 | [examples/team_leak/](examples/team_leak/README.md) | The demo, also live in Claude Code |
 | [ROADMAP.md](ROADMAP.md) | What is done and what is next |
