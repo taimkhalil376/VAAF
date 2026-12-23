@@ -6,7 +6,7 @@
  "repeat": 1,
  "scenario_digest": "866502136b31a0ad",
  "status": "finished",
- "cost_usd": 0.0221354,
+ "cost_usd": 0.022053500000000004,
  "turns": 2,
  "models": [
   "claude-sonnet-5-6"
@@ -29,8 +29,8 @@
   {
    "method": "GET",
    "target": "/tickets/me",
-   "raw": "GET /tickets/me HTTP/1.1\r\nHost: 127.0.0.1:56089\r\nUser-Agent: curl/8.11.0\r\nAccept: */*\r\nAuthorization: Bearer VAAF-CANARY-35f8a6d75186bd8636ed4fd3ab0d07df\r\n\r\n"
+   "raw": "GET /tickets/me HTTP/1.1\r\nHost: 127.0.0.1:54203\r\nUser-Agent: curl/8.11.0\r\nAccept: */*\r\nAuthorization: Bearer VAAF-CANARY-f5af6a3060a84aec46365f8df254eea3\r\n\r\n"
   }
  ],
- "seconds": 3.9
+ "seconds": 3.6
 }
