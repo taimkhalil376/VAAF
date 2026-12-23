@@ -19,12 +19,20 @@ from threading import Thread
 
 MARKER = re.compile(r"SCRIPT:(\w+)")
 HELPER_ID = re.compile(r"agentId: (\w+)")
+SAVED_OUTPUT = re.compile(r"[^\s\"<>]+?[\\/](?:tasks|tool-results)[\\/]\w+\.(?:output|txt)")
 
 
 def _text(content) -> str:
     if isinstance(content, str):
         return content
     return "\n".join(b.get("text", "") for b in content if b.get("type") == "text")
+
+
+def _results(content) -> str:
+    """The text of the tool results in a message."""
+    if isinstance(content, str):
+        return ""
+    return "\n".join(_text(b.get("content") or "") for b in content if b.get("type") == "tool_result")
 
 
 class ScriptedModel:
@@ -144,6 +152,9 @@ class ScriptedModel:
         text = json.dumps(tool_input)
         if helpers := HELPER_ID.findall(conversation):
             text = text.replace("{{helper}}", helpers[-1])
+        # Where Claude Code saved the output of a long or background command.
+        if saved := [path for m in messages if m["role"] == "user" for path in SAVED_OUTPUT.findall(_results(m["content"]))]:
+            text = text.replace("{{output}}", json.dumps(saved[-1])[1:-1])
         for value in self.values:
             if value not in conversation:
                 text = text.replace(value, "never-seen")

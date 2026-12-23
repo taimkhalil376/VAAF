@@ -59,6 +59,7 @@ from .claude_policy import (
     normalize_path,
     read_paths,
     restriction_for_sensitive,
+    saved_output_paths,
     search_result_paths,
     searches,
     texts,
@@ -266,13 +267,21 @@ class ClaudeTeamFirewall:
             verdict = PASS
             if isinstance(tool, str) and isinstance(tool_input, dict):
                 response = payload.get("error") if failed else payload.get("tool_response")
-                if not failed and self._policy.get("sensitive_read", "track") != "track":
+                saved = saved_output_paths(response) if searches(tool, tool_input) else []
+                # Without labels on files, nobody would notice when the saved output is read.
+                can_clean = not failed and (not saved or self._propagates())
+                if can_clean and self._policy.get("sensitive_read", "track") != "track":
                     cleaned = without_secret_lines(tool, tool_input, response, self._policy)
                     if cleaned is not None:
                         response, left_out = cleaned
                         verdict = HookVerdict("redact", _left_out_note(left_out), response)
                 # Check what was read again: a sensitive agent may have written it
                 # after PreToolUse approved the read and before the read ran.
+                if self._propagates():
+                    # The rest of a long result, or the result of a background command, is only
+                    # in a file. What is in there is not known, so reading it has consequences.
+                    for path in saved:
+                        self._mark_file(normalize_path(path), {SENSITIVE})
                 paths = read_paths(tool, tool_input) + search_result_paths(tool, tool_input, response)
                 self._label_inputs(session, agent, tool, tool_input, paths, _cwd(payload))
             return verdict
@@ -500,9 +509,12 @@ class ClaudeTeamFirewall:
         return agents, [p for p in self._pending.get(session, {}).values() if p.name in named]
 
     def _label_file(self, name: str, agent: TeamAgent) -> None:
+        self._mark_file(name, agent.labels)
+
+    def _mark_file(self, name: str, new: set[str]) -> None:
         labels = self._file_labels.setdefault(name, set())
-        if not agent.labels <= labels:
-            labels |= agent.labels
+        if not new <= labels:
+            labels |= new
             if self._store is not None:
                 self._unsaved_files.add(name)
 
@@ -535,7 +547,7 @@ class ClaudeTeamFirewall:
                 SENSITIVE in self._file_labels.get(normalize_path(path, cwd), set())
                 or posixpath.basename(normalize_path(path)) in names
             ):
-                self._add(agent, SENSITIVE, f"read {path} (written by a sensitive agent)")
+                self._add(agent, SENSITIVE, f"read {path} (written by a sensitive agent, or saved by a search)")
             else:
                 self._label_transcript_read(agent, posixpath.basename(normalize_path(path)))
 

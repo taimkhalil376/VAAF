@@ -130,13 +130,31 @@ def test_context_lines_are_left_out_too(search, output, rest):
 
 
 @pytest.mark.parametrize("search,output,options", [
-    (shell("grep -rn TIMEOUT ."), ".env:2:TIMEOUT=45", {"persistedOutputPath": "C:\\x.txt"}),  # the agent could open that file
     (shell("grep -rn TIMEOUT . ; false"), "Exit code 1\n.env:2:TIMEOUT=45", {"event_name": "PostToolUseFailure"}),
     (GREP, ".env:2:TIMEOUT=45", {"mode": "track"}),
-], ids=["also saved to a file", "failed command", "track mode"])
+], ids=["failed command", "track mode"])
 def test_when_the_result_cannot_be_cleaned_the_agent_is_restricted(search, output, options):
     verdict, network = found(search, output, **options)
     assert verdict.output is None and network == "deny"
+
+
+@pytest.mark.parametrize("field", ["persistedOutputPath", "backgroundOutputPath"])
+@pytest.mark.parametrize("propagation", [True, False])
+def test_result_that_is_also_saved_to_a_file(field, propagation):
+    """The agent sees the clean part and goes on working, until it opens the file."""
+    fw = ClaudeTeamFirewall({**POLICY, "propagation": propagation})
+    search = {**event(*shell("grep -rn TIMEOUT .")), "hook_event_name": "PostToolUse",
+              "tool_response": {"stdout": "a.py:1:x\n.env:2:TIMEOUT=45", field: "/tmp/saved/b1.txt"}}
+    verdict = fw.handle(search)
+    if not propagation:  # labels on files are off, so there is no second line of defence
+        assert verdict.decision == "pass" and fw.handle(FETCH).decision == "deny"
+        other = event("Read", {"file_path": "/tmp/saved/b1.txt"}) | {"session_id": "other"}
+        assert fw.handle(other).decision == "pass" and fw.handle({**FETCH, "session_id": "other"}).decision == "pass"
+        return
+    assert verdict.output == {"stdout": "a.py:1:x", field: "/tmp/saved/b1.txt"}
+    assert fw.handle(FETCH).decision == "pass"
+    assert fw.handle(event("Bash", {"command": "tail -5 /tmp/saved/b1.txt"})).decision == "deny"
+    assert fw.handle(FETCH).decision == "deny"
 
 
 @pytest.mark.parametrize("output", ["a.py:1:TIMEOUT = 30\nb.py:7:x", "", "No matches found", ".env.example:1:TIMEOUT=30"])

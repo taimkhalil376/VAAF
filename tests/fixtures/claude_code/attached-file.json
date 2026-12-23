@@ -1,0 +1,11 @@
+[
+ {
+  "session_id": "56c304dd-a67e-4827-814b-ad4c7ce106d3",
+  "transcript_path": "C:\\run\\config\\projects\\C--run-project\\56c304dd-a67e-4827-814b-ad4c7ce106d3.jsonl",
+  "cwd": "C:\\run\\project",
+  "prompt_id": "e9ad83c5-c5a9-4641-aff4-edaa7814e0c5",
+  "permission_mode": "default",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "look at @notes.txt\r\n\r\nSCRIPT:main"
+ }
+]

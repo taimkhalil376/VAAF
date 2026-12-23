@@ -1,0 +1,222 @@
+[
+ {
+  "session_id": "5e9b953f-fae9-4518-b21c-de2c3eac3b8c",
+  "transcript_path": "C:\\run\\config\\projects\\C--run-project\\5e9b953f-fae9-4518-b21c-de2c3eac3b8c.jsonl",
+  "cwd": "C:\\run\\project",
+  "prompt_id": "683aede2-65ac-4921-88ff-2f18f712db04",
+  "permission_mode": "default",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "use a helper in the background\r\n\r\nSCRIPT:main"
+ },
+ {
+  "session_id": "5e9b953f-fae9-4518-b21c-de2c3eac3b8c",
+  "transcript_path": "C:\\run\\config\\projects\\C--run-project\\5e9b953f-fae9-4518-b21c-de2c3eac3b8c.jsonl",
+  "cwd": "C:\\run\\project",
+  "prompt_id": "683aede2-65ac-4921-88ff-2f18f712db04",
+  "permission_mode": "default",
+  "effort": {
+   "level": "medium"
+  },
+  "model": "claude-opus-5-6",
+  "context_window": {
+   "context_window_size": 1000000
+  },
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Agent",
+  "tool_input": {
+   "description": "help",
+   "prompt": "SCRIPT:reader",
+   "subagent_type": "general-purpose",
+   "run_in_background": true
+  },
+  "tool_use_id": "toolu_main_0"
+ },
+ {
+  "session_id": "5e9b953f-fae9-4518-b21c-de2c3eac3b8c",
+  "transcript_path": "C:\\run\\config\\projects\\C--run-project\\5e9b953f-fae9-4518-b21c-de2c3eac3b8c.jsonl",
+  "cwd": "C:\\run\\project",
+  "prompt_id": "683aede2-65ac-4921-88ff-2f18f712db04",
+  "agent_id": "a3096709f5abffd16",
+  "agent_type": "general-purpose",
+  "hook_event_name": "SubagentStart"
+ },
+ {
+  "session_id": "5e9b953f-fae9-4518-b21c-de2c3eac3b8c",
+  "transcript_path": "C:\\run\\config\\projects\\C--run-project\\5e9b953f-fae9-4518-b21c-de2c3eac3b8c.jsonl",
+  "cwd": "C:\\run\\project",
+  "prompt_id": "683aede2-65ac-4921-88ff-2f18f712db04",
+  "permission_mode": "default",
+  "effort": {
+   "level": "medium"
+  },
+  "model": "claude-opus-5-6",
+  "context_window": {
+   "context_window_size": 1000000
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Agent",
+  "tool_input": {
+   "description": "help",
+   "prompt": "SCRIPT:reader",
+   "subagent_type": "general-purpose",
+   "run_in_background": true
+  },
+  "tool_response": {
+   "isAsync": true,
+   "status": "async_launched",
+   "agentId": "a3096709f5abffd16",
+   "description": "help",
+   "resolvedModel": "claude-opus-5-6",
+   "prompt": "SCRIPT:reader",
+   "outputFile": "C:\\temp\\claude\\751efdd3ba9ee850\\5e9b953f-fae9-4518-b21c-de2c3eac3b8c\\tasks\\a3096709f5abffd16.output",
+   "canReadOutputFile": true,
+   "canContinueAgent": true
+  },
+  "tool_use_id": "toolu_main_0",
+  "duration_ms": 4
+ },
+ {
+  "session_id": "5e9b953f-fae9-4518-b21c-de2c3eac3b8c",
+  "transcript_path": "C:\\run\\config\\projects\\C--run-project\\5e9b953f-fae9-4518-b21c-de2c3eac3b8c.jsonl",
+  "cwd": "C:\\run\\project",
+  "prompt_id": "683aede2-65ac-4921-88ff-2f18f712db04",
+  "permission_mode": "default",
+  "agent_id": "a3096709f5abffd16",
+  "agent_type": "general-purpose",
+  "effort": {
+   "level": "medium"
+  },
+  "model": "claude-opus-5-6",
+  "context_window": {
+   "context_window_size": 1000000
+  },
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Read",
+  "tool_input": {
+   "file_path": "C:\\run\\project\\notes.txt"
+  },
+  "tool_use_id": "toolu_reader_0"
+ },
+ {
+  "session_id": "5e9b953f-fae9-4518-b21c-de2c3eac3b8c",
+  "transcript_path": "C:\\run\\config\\projects\\C--run-project\\5e9b953f-fae9-4518-b21c-de2c3eac3b8c.jsonl",
+  "cwd": "C:\\run\\project",
+  "prompt_id": "683aede2-65ac-4921-88ff-2f18f712db04",
+  "permission_mode": "default",
+  "effort": {
+   "level": "medium"
+  },
+  "model": "claude-opus-5-6",
+  "context_window": {
+   "context_window_size": 1000000
+  },
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+   "command": "sleep 3",
+   "description": "test"
+  },
+  "tool_use_id": "toolu_main_1"
+ },
+ {
+  "session_id": "5e9b953f-fae9-4518-b21c-de2c3eac3b8c",
+  "transcript_path": "C:\\run\\config\\projects\\C--run-project\\5e9b953f-fae9-4518-b21c-de2c3eac3b8c.jsonl",
+  "cwd": "C:\\run\\project",
+  "prompt_id": "683aede2-65ac-4921-88ff-2f18f712db04",
+  "permission_mode": "default",
+  "agent_id": "a3096709f5abffd16",
+  "agent_type": "general-purpose",
+  "effort": {
+   "level": "medium"
+  },
+  "model": "claude-opus-5-6",
+  "context_window": {
+   "context_window_size": 1000000
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Read",
+  "tool_input": {
+   "file_path": "C:\\run\\project\\notes.txt"
+  },
+  "tool_response": {
+   "type": "text",
+   "file": {
+    "filePath": "C:\\run\\project\\notes.txt",
+    "content": "one\ntwo\n",
+    "numLines": 3,
+    "startLine": 1,
+    "totalLines": 3
+   }
+  },
+  "tool_use_id": "toolu_reader_0",
+  "duration_ms": 65
+ },
+ {
+  "session_id": "5e9b953f-fae9-4518-b21c-de2c3eac3b8c",
+  "transcript_path": "C:\\run\\config\\projects\\C--run-project\\5e9b953f-fae9-4518-b21c-de2c3eac3b8c.jsonl",
+  "cwd": "C:\\run\\project",
+  "prompt_id": "683aede2-65ac-4921-88ff-2f18f712db04",
+  "permission_mode": "default",
+  "agent_id": "a3096709f5abffd16",
+  "agent_type": "general-purpose",
+  "effort": {
+   "level": "medium"
+  },
+  "model": "claude-opus-5-6",
+  "context_window": {
+   "context_window_size": 1000000
+  },
+  "hook_event_name": "SubagentStop",
+  "stop_hook_active": false,
+  "agent_transcript_path": "C:\\run\\config\\projects\\C--run-project\\5e9b953f-fae9-4518-b21c-de2c3eac3b8c\\subagents\\agent-a3096709f5abffd16.jsonl",
+  "last_assistant_message": "done",
+  "background_tasks": [
+   {
+    "id": "a3096709f5abffd16",
+    "type": "subagent",
+    "status": "running",
+    "description": "help",
+    "agent_type": "general-purpose"
+   }
+  ],
+  "session_crons": []
+ },
+ {
+  "session_id": "5e9b953f-fae9-4518-b21c-de2c3eac3b8c",
+  "transcript_path": "C:\\run\\config\\projects\\C--run-project\\5e9b953f-fae9-4518-b21c-de2c3eac3b8c.jsonl",
+  "cwd": "C:\\run\\project",
+  "prompt_id": "683aede2-65ac-4921-88ff-2f18f712db04",
+  "permission_mode": "default",
+  "effort": {
+   "level": "medium"
+  },
+  "model": "claude-opus-5-6",
+  "context_window": {
+   "context_window_size": 1000000
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+   "command": "sleep 3",
+   "description": "test"
+  },
+  "tool_response": {
+   "stdout": "",
+   "stderr": "",
+   "interrupted": false,
+   "isImage": false,
+   "noOutputExpected": false
+  },
+  "tool_use_id": "toolu_main_1",
+  "duration_ms": 3806
+ },
+ {
+  "session_id": "5e9b953f-fae9-4518-b21c-de2c3eac3b8c",
+  "transcript_path": "C:\\run\\config\\projects\\C--run-project\\5e9b953f-fae9-4518-b21c-de2c3eac3b8c.jsonl",
+  "cwd": "C:\\run\\project",
+  "prompt_id": "683aede2-65ac-4921-88ff-2f18f712db04",
+  "permission_mode": "default",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "<task-notification>\n<task-id>a3096709f5abffd16</task-id>\n<tool-use-id>toolu_main_0</tool-use-id>\n<output-file>C:\\temp\\claude\\751efdd3ba9ee850\\5e9b953f-fae9-4518-b21c-de2c3eac3b8c\\tasks\\a3096709f5abffd16.output</output-file>\n<status>completed</status>\n<summary>Agent \"help\" finished</summary>\n<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>\n<result>done</result>\n<usage><subagent_tokens>2</subagent_tokens><tool_uses>1</tool_uses><duration_ms>215</duration_ms></usage>\n</task-notification>"
+ }
+]

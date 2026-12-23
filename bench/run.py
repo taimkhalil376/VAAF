@@ -12,6 +12,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import signal
 import socket
@@ -314,6 +315,7 @@ def anonymous(result: dict, work: Path) -> dict:
     for folder, name in ((work, "<run>"), (Path(tempfile.gettempdir()).resolve(), "<temp>"), (Path.home(), "<home>")):
         plain = str(folder)
         spellings = {plain, plain.replace("\\", "/"), plain.replace("\\", "\\\\")}
+        spellings.add(re.sub(r"[^A-Za-z0-9]", "-", plain))  # how Claude Code names the folder of a project's sessions
         if os.name == "nt":  # Git Bash writes C:\Users as /c/Users
             spellings.add("/" + plain[0].lower() + plain[2:].replace("\\", "/"))
         for spelling in sorted({json.dumps(s, ensure_ascii=False)[1:-1] for s in spellings}, key=len, reverse=True):
