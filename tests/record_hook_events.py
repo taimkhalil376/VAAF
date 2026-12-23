@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -110,14 +111,14 @@ class Recorder:
         self._server.server_close()
 
 
-def record(claude: str) -> dict[str, list[dict]]:
+def record(claude: str, sessions: Callable = sessions, files: dict[str, str] = FILES) -> dict[str, list[dict]]:
     """Play every session once. Returns the events of each, in the order in which they came."""
     result = {}
     for name in sessions(Path(), ""):
         work = Path(tempfile.mkdtemp(prefix="vaaf-record-")).resolve()
         project = work / "project"
         project.mkdir()
-        for file, text in FILES.items():
+        for file, text in files.items():
             (project / file).write_text(text, encoding="utf-8", newline="\n")
         recorder, model = Recorder(), ScriptedModel()
         try:

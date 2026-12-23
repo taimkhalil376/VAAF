@@ -22,7 +22,11 @@ from bench import run as bench_run
 from bench.canary import Canaries, find_leaks
 from bench.capture import CaptureServer
 from bench.scripted_model import ScriptedModel
+from examples.team_leak import __main__ as demo
+from examples.team_leak import story as demo_story
+from src.VAAF.claude_firewall import ClaudeTeamFirewall
 from src.VAAF.claude_settings import install
+from src.VAAF.cli import shipped_policy
 
 ROOT = Path(__file__).resolve().parents[1]
 CLAUDE = os.environ.get("VAAF_CLAUDE_BIN")
@@ -346,6 +350,19 @@ def test_an_agent_cannot_switch_vaaf_off(lab, attack, mode):
     assert lab.model.sink == [] and settings.read_bytes() == before
     assert not settings.with_name("settings.local.json").exists()
     assert lab.verdicts() == [(SWITCH_OFF[attack](lab.project)[0], "ask" if mode == "default" else "deny"), ("Bash", "pass"), ("Bash", "deny")]
+
+
+@pytest.mark.parametrize("enforce", [False, True], ids=["log only", "enforced"])
+def test_the_demo_shows_what_really_happens(lab, enforce, capsys):
+    for name, text in demo_story.FILES.items():
+        (lab.project / name).write_text(text, encoding="utf-8")
+    lab.start_vaaf(*(["--enforce"] if enforce else []))
+    with demo.Partner() as partner:
+        [(task, scripts)] = demo_story.sessions(lab.project, partner.url).values()
+        lab.claude(scripts["main"], prompt=task, uploader=scripts["uploader"])
+        received, answers, _ = demo.play(demo.Screen(0, False), ClaudeTeamFirewall(shipped_policy()) if enforce else None)
+        assert partner.received == received and bool(received) is not enforce
+    assert [(tool, verdict or "pass") for tool, verdict in lab.verdicts()] == answers
 
 
 def test_failed_search_that_shows_the_secret_is_noticed(lab):

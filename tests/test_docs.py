@@ -12,7 +12,7 @@ from src.VAAF import agent_sdk, cli
 from src.VAAF.claude_policy import OPTIONAL_LIST_KEYS, POLICY_LIST_KEYS
 
 ROOT = Path(__file__).resolve().parents[1]
-DOCS = [ROOT / "README.md", ROOT / "bench/README.md", ROOT / "bench/results/README.md", *sorted((ROOT / "docs").glob("*.md"))]
+DOCS = [ROOT / "README.md", ROOT / "bench/README.md", ROOT / "bench/results/README.md", ROOT / "examples/team_leak/README.md", *sorted((ROOT / "docs").glob("*.md"))]
 README, GUIDE = ROOT / "README.md", ROOT / "docs/team_firewall.md"
 
 

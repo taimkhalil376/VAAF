@@ -146,9 +146,10 @@ Stop and ask before:
   Needs: 1.2.
   Done: the README leads with the team firewall, its results and the diagram. Details moved to `docs/team_firewall.md`. The architecture and the threat model now cover both firewalls. `tests/test_docs.py` compares the README's numbers with the result files, and checks links, commands, policy keys and module names. The examples of known gaps were tried against the firewall. Newly written down: a lost report after a tool call is not noticed, and VAAF did not protect its own setup from agents (fixed in 1.11).
 
-- [ ] **4.2 Demo**
+- [x] **4.2 Demo**
   A script that replays a recorded team leak twice (without and with VAAF) and prints the agent tree, for recording a 2-minute video. Plus instructions for doing the same live in Claude Code.
   Needs: 1.2.
+  Done: `python -m examples.team_leak` replays events recorded in real Claude Code, without VAAF and with the shipped settings, and with `--alone` also with each agent checked on its own. Allowed calls are really carried out, so the secret really arrives at a local server. A test with real Claude Code gives the same answers. Live steps and a plan for the video: `examples/team_leak/README.md`. Limit: the live steps were tried with a scripted model, not with a real one.
 
 - [ ] **4.3 Write-up draft**
   `docs/writeup.md`, 6 to 8 pages: problem, design, label rules, benchmark method and results (copied from `bench/results/` only), checker bounds and result, limits, related work. Mark anything unverified with `TODO(owner)`.
