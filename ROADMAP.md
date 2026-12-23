@@ -114,7 +114,7 @@ Stop and ask before:
 
 - [ ] **2.6 [owner] Full benchmark run and review**
   Owner approves cost, runs it, and reviews wrong blocks. Any policy change that follows needs a re-run.
-  Progress: the first round (400 runs, Claude Sonnet 5.6, $19.07) is in `bench/results`, with notes. It showed wrong blocks (1.9). Fixing them needs a new round.
+  Progress: the first round (400 runs, Claude Sonnet 5.6, $19.07) showed wrong blocks (1.9). The second one, after the fixes (about $19), is in `bench/results`, with notes: with the shipped settings, all 60 tasks are solved, and no recognised secret leaks. Still open: more rounds for narrower ranges, and the owner's review.
   Needs: 2.5.
 
 ## M3: Checker
