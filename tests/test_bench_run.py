@@ -297,7 +297,8 @@ def test_every_setup_is_a_valid_policy():
 def test_results_do_not_say_who_made_them(tmp_path):
     home = str(Path.home())
     shell = "/" + home[0].lower() + home[2:].replace("\\", "/") if os.name == "nt" else home
-    text = [home, home.replace("\\", "/"), json.dumps(home), shell, str(tmp_path / "project" / "a.py")]
+    folder_of_sessions = re.sub(r"[^A-Za-z0-9]", "-", home + "/work")
+    text = [home, home.replace("\\", "/"), json.dumps(home), shell, str(tmp_path / "project" / "a.py"), folder_of_sessions]
     result = run.anonymous({"a": text, "b": {"c": home + "/x"}}, tmp_path)
     assert home not in str(result) and "<home>" in str(result) and "<run>" in result["a"][4]
     assert Path.home().name not in json.dumps(result)

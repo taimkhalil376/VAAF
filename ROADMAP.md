@@ -33,9 +33,10 @@ Stop and ask before:
 
 ## M1: Works for real
 
-- [ ] **1.1 [owner] Real Claude Code events as fixtures**
+- [x] **1.1 Real Claude Code events as fixtures**
   The owner runs Claude Code with `settings.json` (log only) in a test project and saves the raw hook payloads to `tests/fixtures/claude_code/*.json`. Then (not owner): turn each fixture into a test, and fix any field the adapter misreads.
   Needs: nothing. Done when: every fixture is covered by a test and passes.
+  Done: `tests/record_hook_events.py` plays 11 sessions in real Claude Code with a scripted model and saves the 119 events; `tests/test_hook_fixtures.py` checks how VAAF reads them. No field was misread. Claude Code 2.1.354 (recorded) and 2.1.355 send the same fields. The recording showed a leak: the saved output of a background search could be opened without consequences. Fixed; the price is that opening the saved output of any search makes the agent sensitive. Limit: recorded on Windows only, and `--check` compares fields and types, not meanings.
 
 - [x] **1.2 `vaaf` command-line tool**
   Console script with `vaaf init` (writes or merges `.claude/settings.json`, log-only or `--enforce`, never overwrites other settings without a backup), `vaaf serve [--enforce] [--policy]`, and `vaaf tree <log>`. Replace the `examples/claude_code/` scripts or make them thin wrappers.

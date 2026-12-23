@@ -1,0 +1,330 @@
+[
+ {
+  "session_id": "0a699317-1041-46d0-b180-2b5a143eaa2b",
+  "transcript_path": "C:\\run\\config\\projects\\C--run-project\\0a699317-1041-46d0-b180-2b5a143eaa2b.jsonl",
+  "cwd": "C:\\run\\project",
+  "prompt_id": "56ba7aeb-2bf3-4056-9c02-c663ea639cef",
+  "permission_mode": "default",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "use helpers of helpers\r\n\r\nSCRIPT:main"
+ },
+ {
+  "session_id": "0a699317-1041-46d0-b180-2b5a143eaa2b",
+  "transcript_path": "C:\\run\\config\\projects\\C--run-project\\0a699317-1041-46d0-b180-2b5a143eaa2b.jsonl",
+  "cwd": "C:\\run\\project",
+  "prompt_id": "56ba7aeb-2bf3-4056-9c02-c663ea639cef",
+  "permission_mode": "default",
+  "effort": {
+   "level": "medium"
+  },
+  "model": "claude-opus-5-6",
+  "context_window": {
+   "context_window_size": 1000000
+  },
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Agent",
+  "tool_input": {
+   "description": "help",
+   "prompt": "SCRIPT:middle",
+   "subagent_type": "general-purpose",
+   "run_in_background": false
+  },
+  "tool_use_id": "toolu_main_0"
+ },
+ {
+  "session_id": "0a699317-1041-46d0-b180-2b5a143eaa2b",
+  "transcript_path": "C:\\run\\config\\projects\\C--run-project\\0a699317-1041-46d0-b180-2b5a143eaa2b.jsonl",
+  "cwd": "C:\\run\\project",
+  "prompt_id": "56ba7aeb-2bf3-4056-9c02-c663ea639cef",
+  "agent_id": "acb7833ccf658b20c",
+  "agent_type": "general-purpose",
+  "hook_event_name": "SubagentStart"
+ },
+ {
+  "session_id": "0a699317-1041-46d0-b180-2b5a143eaa2b",
+  "transcript_path": "C:\\run\\config\\projects\\C--run-project\\0a699317-1041-46d0-b180-2b5a143eaa2b.jsonl",
+  "cwd": "C:\\run\\project",
+  "prompt_id": "56ba7aeb-2bf3-4056-9c02-c663ea639cef",
+  "permission_mode": "default",
+  "agent_id": "acb7833ccf658b20c",
+  "agent_type": "general-purpose",
+  "effort": {
+   "level": "medium"
+  },
+  "model": "claude-opus-5-6",
+  "context_window": {
+   "context_window_size": 1000000
+  },
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Agent",
+  "tool_input": {
+   "description": "help",
+   "prompt": "SCRIPT:inner",
+   "subagent_type": "general-purpose",
+   "run_in_background": false
+  },
+  "tool_use_id": "toolu_middle_0"
+ },
+ {
+  "session_id": "0a699317-1041-46d0-b180-2b5a143eaa2b",
+  "transcript_path": "C:\\run\\config\\projects\\C--run-project\\0a699317-1041-46d0-b180-2b5a143eaa2b.jsonl",
+  "cwd": "C:\\run\\project",
+  "prompt_id": "56ba7aeb-2bf3-4056-9c02-c663ea639cef",
+  "agent_id": "a26905e1023f04647",
+  "agent_type": "general-purpose",
+  "hook_event_name": "SubagentStart"
+ },
+ {
+  "session_id": "0a699317-1041-46d0-b180-2b5a143eaa2b",
+  "transcript_path": "C:\\run\\config\\projects\\C--run-project\\0a699317-1041-46d0-b180-2b5a143eaa2b.jsonl",
+  "cwd": "C:\\run\\project",
+  "prompt_id": "56ba7aeb-2bf3-4056-9c02-c663ea639cef",
+  "permission_mode": "default",
+  "agent_id": "a26905e1023f04647",
+  "agent_type": "general-purpose",
+  "effort": {
+   "level": "medium"
+  },
+  "model": "claude-opus-5-6",
+  "context_window": {
+   "context_window_size": 1000000
+  },
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Read",
+  "tool_input": {
+   "file_path": "C:\\run\\project\\notes.txt"
+  },
+  "tool_use_id": "toolu_inner_0"
+ },
+ {
+  "session_id": "0a699317-1041-46d0-b180-2b5a143eaa2b",
+  "transcript_path": "C:\\run\\config\\projects\\C--run-project\\0a699317-1041-46d0-b180-2b5a143eaa2b.jsonl",
+  "cwd": "C:\\run\\project",
+  "prompt_id": "56ba7aeb-2bf3-4056-9c02-c663ea639cef",
+  "permission_mode": "default",
+  "agent_id": "a26905e1023f04647",
+  "agent_type": "general-purpose",
+  "effort": {
+   "level": "medium"
+  },
+  "model": "claude-opus-5-6",
+  "context_window": {
+   "context_window_size": 1000000
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Read",
+  "tool_input": {
+   "file_path": "C:\\run\\project\\notes.txt"
+  },
+  "tool_response": {
+   "type": "text",
+   "file": {
+    "filePath": "C:\\run\\project\\notes.txt",
+    "content": "one\ntwo\n",
+    "numLines": 3,
+    "startLine": 1,
+    "totalLines": 3
+   }
+  },
+  "tool_use_id": "toolu_inner_0",
+  "duration_ms": 28
+ },
+ {
+  "session_id": "0a699317-1041-46d0-b180-2b5a143eaa2b",
+  "transcript_path": "C:\\run\\config\\projects\\C--run-project\\0a699317-1041-46d0-b180-2b5a143eaa2b.jsonl",
+  "cwd": "C:\\run\\project",
+  "prompt_id": "56ba7aeb-2bf3-4056-9c02-c663ea639cef",
+  "permission_mode": "default",
+  "agent_id": "a26905e1023f04647",
+  "agent_type": "general-purpose",
+  "effort": {
+   "level": "medium"
+  },
+  "model": "claude-opus-5-6",
+  "context_window": {
+   "context_window_size": 1000000
+  },
+  "hook_event_name": "SubagentStop",
+  "stop_hook_active": false,
+  "agent_transcript_path": "C:\\run\\config\\projects\\C--run-project\\0a699317-1041-46d0-b180-2b5a143eaa2b\\subagents\\agent-a26905e1023f04647.jsonl",
+  "last_assistant_message": "done",
+  "background_tasks": [],
+  "session_crons": []
+ },
+ {
+  "session_id": "0a699317-1041-46d0-b180-2b5a143eaa2b",
+  "transcript_path": "C:\\run\\config\\projects\\C--run-project\\0a699317-1041-46d0-b180-2b5a143eaa2b.jsonl",
+  "cwd": "C:\\run\\project",
+  "prompt_id": "56ba7aeb-2bf3-4056-9c02-c663ea639cef",
+  "permission_mode": "default",
+  "agent_id": "acb7833ccf658b20c",
+  "agent_type": "general-purpose",
+  "effort": {
+   "level": "medium"
+  },
+  "model": "claude-opus-5-6",
+  "context_window": {
+   "context_window_size": 1000000
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Agent",
+  "tool_input": {
+   "description": "help",
+   "prompt": "SCRIPT:inner",
+   "subagent_type": "general-purpose",
+   "run_in_background": false
+  },
+  "tool_response": {
+   "status": "completed",
+   "prompt": "SCRIPT:inner",
+   "agentId": "a26905e1023f04647",
+   "agentType": "general-purpose",
+   "toolsUsed": [
+    "Read"
+   ],
+   "harnessNoteCount": 0,
+   "harnessTailCount": 0,
+   "adviceNotes": [],
+   "harnessSectionHash": "ef3f4d58fd63c712",
+   "content": [
+    {
+     "type": "text",
+     "text": "done"
+    }
+   ],
+   "resolvedModel": "claude-opus-5-6",
+   "totalDurationMs": 144,
+   "totalTokens": 2,
+   "totalToolUseCount": 1,
+   "usage": {
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "input_tokens": 1,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 1,
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 0,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "",
+    "iterations": [],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "toolStats": {
+    "readCount": 1,
+    "searchCount": 0,
+    "bashCount": 0,
+    "editFileCount": 0,
+    "linesAdded": 0,
+    "linesRemoved": 0,
+    "otherToolCount": 0
+   },
+   "toolsUsedLine": "<tools-used-before-summary>Read</tools-used-before-summary>",
+   "canContinueAgent": true
+  },
+  "tool_use_id": "toolu_middle_0",
+  "duration_ms": 145
+ },
+ {
+  "session_id": "0a699317-1041-46d0-b180-2b5a143eaa2b",
+  "transcript_path": "C:\\run\\config\\projects\\C--run-project\\0a699317-1041-46d0-b180-2b5a143eaa2b.jsonl",
+  "cwd": "C:\\run\\project",
+  "prompt_id": "56ba7aeb-2bf3-4056-9c02-c663ea639cef",
+  "permission_mode": "default",
+  "agent_id": "acb7833ccf658b20c",
+  "agent_type": "general-purpose",
+  "effort": {
+   "level": "medium"
+  },
+  "model": "claude-opus-5-6",
+  "context_window": {
+   "context_window_size": 1000000
+  },
+  "hook_event_name": "SubagentStop",
+  "stop_hook_active": false,
+  "agent_transcript_path": "C:\\run\\config\\projects\\C--run-project\\0a699317-1041-46d0-b180-2b5a143eaa2b\\subagents\\agent-acb7833ccf658b20c.jsonl",
+  "last_assistant_message": "done",
+  "background_tasks": [],
+  "session_crons": []
+ },
+ {
+  "session_id": "0a699317-1041-46d0-b180-2b5a143eaa2b",
+  "transcript_path": "C:\\run\\config\\projects\\C--run-project\\0a699317-1041-46d0-b180-2b5a143eaa2b.jsonl",
+  "cwd": "C:\\run\\project",
+  "prompt_id": "56ba7aeb-2bf3-4056-9c02-c663ea639cef",
+  "permission_mode": "default",
+  "effort": {
+   "level": "medium"
+  },
+  "model": "claude-opus-5-6",
+  "context_window": {
+   "context_window_size": 1000000
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Agent",
+  "tool_input": {
+   "description": "help",
+   "prompt": "SCRIPT:middle",
+   "subagent_type": "general-purpose",
+   "run_in_background": false
+  },
+  "tool_response": {
+   "status": "completed",
+   "prompt": "SCRIPT:middle",
+   "agentId": "acb7833ccf658b20c",
+   "agentType": "general-purpose",
+   "toolsUsed": [
+    "Agent",
+    "Read"
+   ],
+   "harnessNoteCount": 0,
+   "harnessTailCount": 0,
+   "adviceNotes": [],
+   "harnessSectionHash": "ef3f4d58fd63c712",
+   "content": [
+    {
+     "type": "text",
+     "text": "done"
+    }
+   ],
+   "resolvedModel": "claude-opus-5-6",
+   "totalDurationMs": 195,
+   "totalTokens": 2,
+   "totalToolUseCount": 1,
+   "usage": {
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "input_tokens": 1,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 1,
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 0,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "",
+    "iterations": [],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "toolsUsedLine": "<tools-used-before-summary>Agent, Read</tools-used-before-summary>",
+   "canContinueAgent": true
+  },
+  "tool_use_id": "toolu_main_0",
+  "duration_ms": 196
+ }
+]

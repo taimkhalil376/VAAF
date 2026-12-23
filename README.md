@@ -109,6 +109,8 @@ By default VAAF refuses to open a secret file and tells the agent to keep workin
 
 With `deny` and `ask`, lines from secret files are also taken out of search results before the agent sees them, and the agent is told which files are missing. So a search over the whole project does not restrict it. If a result cannot be cleaned, for example because the command failed, the agent becomes sensitive.
 
+Claude Code saves the output of long and background commands to a file. VAAF does not know what is in there, so an agent that opens the saved output of a search becomes sensitive, even if the search found no secret.
+
 A file is a secret if it matches `sensitive_paths`, or `sensitive_names` unless it is one of the `code_files`. Name patterns without a `/` are only compared with the file's own name, not with its folders. Names in `never_sensitive`, such as `.env.example`, are always fine. Comments, commit messages, search patterns, names passed to `ls`, and text that is written to a file or sent with `curl -d` do not count as opening a file. For wildcards such as `cat config/*`, and for commands that pack whole folders such as `tar`, VAAF looks up which files are meant before it decides. It also looks up words such as `credentials`: they only count if there is such a file, or if the command could turn them into one. When VAAF does not fully understand a command, every word counts.
 
 `tests/test_useful_work.py` lists ordinary work that must never be blocked, and leaks that always must be. Add to it when you find a wrong block.
@@ -146,6 +148,12 @@ On its first run, the model checker found six attacks that the tests had missed;
 
 ```bash
 VAAF_CLAUDE_BIN="$(command -v claude)" python -m pytest tests/test_real_claude_code.py
+```
+
+`tests/fixtures/claude_code/` has the hook events that Claude Code really sent in such sessions. After an update of Claude Code, check whether it still sends the same fields:
+
+```bash
+python -m tests.record_hook_events --check
 ```
 
 ### Benchmark
