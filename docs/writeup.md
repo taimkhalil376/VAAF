@@ -192,7 +192,7 @@ Three lessons:
 - **A lost report.** If the report after a tool call is lost while VAAF keeps running, VAAF does not know what the agent saw.
 - **More runs, models and authors of attacks** are needed before the numbers can be generalised.
 
-`TODO(owner)`: which of these to announce as plans.
+We plan to work on all of these in version 3; [the roadmap](../ROADMAP.md) has the steps. The second one can only be made smaller: hooks alone do not show what a program does.
 
 ## 9. Trying it
 

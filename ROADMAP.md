@@ -154,9 +154,45 @@ Stop and ask before:
 - [x] **4.3 Write-up draft**
   `docs/writeup.md`, 6 to 8 pages: problem, design, label rules, benchmark method and results (copied from `bench/results/` only), checker bounds and result, limits, related work. Mark anything unverified with `TODO(owner)`.
   Needs: 2.5, 3.2.
-  Done: `docs/writeup.md`, about 3,400 words. `tests/test_docs.py` compares its result tables, routes, costs and times with the result files, and checks that every reference is used. Related work is based on abstracts and on one search, not on a systematic review: tracking secrets between agents is not new (SafeFlow and others), so the text claims only the combination. Five places are marked `TODO(owner)`.
+  Done: `docs/writeup.md`, about 3,400 words. `tests/test_docs.py` compares its result tables, routes, costs and times with the result files, and checks that every reference is used. Related work is based on abstracts and on one search, not on a systematic review: tracking secrets between agents is not new (SafeFlow and others), so the text claims only the combination. The places that only the owner can settle are marked `TODO(owner)`.
 
 - [ ] **4.4 [owner] Release**
   Owner reviews, merges, tags v2.0 and publishes.
   Prepared: version 2.0.0, `CHANGELOG.md`, the page for PyPI (`docs/pypi.md`) and the package's details. The steps for the owner are in `docs/release.md`. The name `vaaf` was free on PyPI on 23 December 2026.
   Needs: everything above.
+
+## M5: v3, the known gaps
+
+v2 is released with the limits listed in `docs/team_firewall.md`. The owner decided on 23 December 2026 that all of them are the plan for v3. Some can be closed, others only made smaller; "Done when" says which. New rules about what counts as sensitive still need the owner's decision.
+
+- [ ] **5.1 Recognise secrets by their content**
+  Known secret values (from files that VAAF recognises) and typical forms of keys are found in tool results, files and prompts, whatever the file is called. This is the largest gap: all four leaks of the second benchmark round come from it. Decide first: what happens after a wrong match, since a label is never removed.
+  Needs: nothing. Done when: the five attacks with unrecognised files are stopped with the shipped settings, and no more benign tasks are blocked than in v2.
+
+- [ ] **5.2 See what programs do**
+  Scripts and programs that an agent starts can read and send files unseen, and could change VAAF's setup. Look at Claude Code's sandbox as a second layer (macOS, Linux, WSL2), and find an answer for native Windows. This cannot be closed by hooks alone.
+  Needs: nothing. Done when: a script that reads `.env` and sends it is stopped on every platform that VAAF supports, or the guide says clearly on which it is not.
+
+- [ ] **5.3 Notice lost reports**
+  If the report after a tool call never arrives while VAAF keeps running, the agent may have seen a secret. Decide at the agent's next call, as is done after a restart.
+  Needs: nothing. Done when: a test with a lost report cannot send the secret, and the model checker loses reports at any moment.
+
+- [ ] **5.4 Keep the setup in place**
+  Git commands such as `git stash` can remove hooks that were not committed. Also add `vaaf init --remove`.
+  Needs: nothing. Done when: VAAF asks before such a command, or the hooks are where Git does not touch them.
+
+- [ ] **5.5 Better understanding of shell commands**
+  Names put together in a command (`cat .{env,x}`), `find -exec cat`, `xargs`, `git status` with a prepared `.git/config`, and the harmless commands that are still refused.
+  Needs: 5.2 (what the sandbox covers need not be solved here). Done when: the examples in the guide's limits are handled, and `verification/shell_text.py` covers them.
+
+- [ ] **5.6 More than one label**
+  An agent that saw any secret is restricted in the same way. Labels per secret, or per kind of secret, would allow more work.
+  Needs: 5.1. Done when: an agent may send a secret only to where the policy allows that one, and the checkers cover several labels.
+
+- [ ] **5.7 Wider checks**
+  Teams of more than four agents, routes in combination, saved output and lost reports in the model checker. Compare the task list tools with a Claude Code version that has them.
+  Needs: 5.3. Done when: `docs/verification.md` lists the new limits.
+
+- [ ] **5.8 [owner] A stronger benchmark**
+  Several rounds, more than one model, Linux and macOS, fake secrets without the word `CANARY`, and attacks written by people who did not build VAAF. The owner approves the cost.
+  Needs: 5.1. Done when: the report has at least three runs per scenario and two models.
