@@ -80,6 +80,9 @@ class ThroughSdk:
         [matcher] = self.hooks[name]
         [callback] = matcher.hooks
         tool_use_id = event.get("tool_use_id") if isinstance(event, dict) else None
+        if isinstance(event, dict) and event.get("transcript_path") == "/t":
+            # A real path has a folder of projects. For /t that would be /, with folders nobody may open.
+            event = {**event, "transcript_path": "/none/projects/p/t.jsonl"}
         answer = anyio.run(callback, deepcopy(event), tool_use_id, {"signal": None})
         assert isinstance(answer, dict)  # None would count as a failed hook
         return json.loads(json.dumps(answer))
